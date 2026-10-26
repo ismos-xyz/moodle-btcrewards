@@ -20,6 +20,8 @@ require_login();
 if (isguestuser()) {
     redirect(new moodle_url('/'));
 }
+// Also guards the claim below: without it a direct URL or POST is refused.
+require_capability('local/btcrewards:view', context_system::instance());
 
 $pageurl = new moodle_url('/local/btcrewards/my.php');
 $PAGE->set_url($pageurl);
