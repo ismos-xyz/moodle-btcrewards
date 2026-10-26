@@ -18,6 +18,8 @@ defined('MOODLE_INTERNAL') || die();
 
 $string['pluginname'] = 'Bitcoin Rewards';
 
+$string['btcrewards:view'] = 'See and claim Bitcoin rewards';
+
 $string['privacy:metadata:points_table'] = 'The rewards earned by a user.';
 $string['privacy:metadata:payouts_table'] = 'The user\'s requested payouts and payment history.';
 $string['privacy:metadata:items_table'] = 'Associations between payouts and the rewards they consume.';

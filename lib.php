@@ -64,7 +64,7 @@ function local_btcrewards_min_payout_cents(): int {
  * @return string
  */
 function local_btcrewards_render_navbar_output(renderer_base $renderer) {
-    if (!isloggedin() || isguestuser()) {
+    if (!isloggedin() || isguestuser() || !has_capability('local/btcrewards:view', context_system::instance())) {
         return '';
     }
     $url = new moodle_url('/local/btcrewards/my.php');

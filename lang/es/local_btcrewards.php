@@ -18,6 +18,8 @@ defined('MOODLE_INTERNAL') || die();
 
 $string['pluginname'] = 'Recompensas Bitcoin';
 
+$string['btcrewards:view'] = 'Ver y cobrar recompensas Bitcoin';
+
 $string['source_native'] = 'Nativo (integrado)';
 $string['source_xp'] = 'Level Up XP';
 
