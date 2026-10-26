@@ -21,6 +21,18 @@ Rate and sats are locked at claim time; the service pushes terminal events
 back via a signed webhook (no polling). Only Lightning addresses on the
 allowed domain are paid.
 
+## Who sees the rewards
+
+The rewards page and its navbar link need `local/btcrewards:view`, which no
+role has by default: only site admins see them. Points are earned by everyone
+either way. In *Site administration → Users → Permissions*:
+
+- **Some people:** create a system role that allows the capability and assign
+  it to them.
+- **Everyone:** allow the capability on the Authenticated user role.
+- **Everyone but some people:** allow it for everyone, then assign those
+  people a system role that prohibits it.
+
 ## Privacy
 
 The privacy provider exports a user's points and payouts and, on an approved
