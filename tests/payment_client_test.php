@@ -132,4 +132,76 @@ final class payment_client_test extends \advanced_testcase {
         $this->assertFalse($result['transient']);
         $this->assertTrue($result['retryable']);
     }
+
+    public function test_service_with_an_untrusted_certificate_is_refused(): void {
+        $this->resetAfterTest();
+        exec('command -v openssl', $unused, $status);
+        if ($status !== 0) {
+            $this->markTestSkipped('openssl is needed to serve a self-signed certificate.');
+        }
+        // A service on the configured host name, but with a certificate no CA vouches for.
+        $dir = make_request_directory();
+        exec('openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost' .
+            ' -addext subjectAltName=DNS:localhost' .
+            " -keyout $dir/key.pem -out $dir/cert.pem 2>/dev/null");
+        $port = random_int(30000, 60000);
+        $server = $this->serve(['openssl', 's_server', '-accept', (string) $port, '-www',
+            '-cert', "$dir/cert.pem", '-key', "$dir/key.pem"], $port);
+        try {
+            set_config('payment_service_url', "https://localhost:$port", 'local_btcrewards');
+            set_config('payment_service_secret', 'test-token', 'local_btcrewards');
+
+            // The token is never sent: the TLS handshake fails before the request.
+            $this->expectException(\moodle_exception::class);
+            (new payment_client())->fetch_balance();
+        } finally {
+            proc_terminate($server);
+            proc_close($server);
+        }
+    }
+
+    public function test_redirects_from_the_service_are_not_followed(): void {
+        $this->resetAfterTest();
+        // A service that redirects /balance elsewhere and records any token sent there.
+        $dir = make_request_directory();
+        file_put_contents("$dir/router.php", '<?php
+            if ($_SERVER["REQUEST_URI"] === "/balance") {
+                header("Location: /elsewhere", true, 302);
+            } else {
+                file_put_contents(__DIR__ . "/leaked", $_SERVER["HTTP_X_INTERNAL_TOKEN"] ?? "");
+                echo "{\"balance_sat\": 1}";
+            }');
+        $port = random_int(30000, 60000);
+        $server = $this->serve([PHP_BINARY, '-S', "localhost:$port", "$dir/router.php"], $port);
+        try {
+            set_config('payment_service_url', "http://localhost:$port", 'local_btcrewards');
+            set_config('payment_service_secret', 'test-token', 'local_btcrewards');
+
+            try {
+                (new payment_client())->fetch_balance();
+                $this->fail('A redirect must not count as an answer.');
+            } catch (\moodle_exception $e) {
+                $this->assertSame('HTTP 302', $e->a);
+            }
+            $this->assertFileDoesNotExist("$dir/leaked");
+        } finally {
+            proc_terminate($server);
+            proc_close($server);
+        }
+    }
+
+    /**
+     * Start a local server and wait until it accepts connections.
+     *
+     * @param array $command The server command line.
+     * @param int $port The port it listens on.
+     * @return resource The server process.
+     */
+    private function serve(array $command, int $port) {
+        $server = proc_open($command, [['pipe', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);
+        for ($i = 0; $i < 50 && !@fsockopen('localhost', $port); $i++) {
+            usleep(100000);
+        }
+        return $server;
+    }
 }

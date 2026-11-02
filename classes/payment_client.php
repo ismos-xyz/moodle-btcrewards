@@ -232,6 +232,11 @@ class payment_client {
         $curl->setopt([
             'CURLOPT_CONNECTTIMEOUT_MS' => 2000,
             'CURLOPT_TIMEOUT_MS'        => $timeoutms,
+            // This request carries the token that authorizes wallet payouts. Moodle's
+            // curl skips certificate checks and repeats the request, token included,
+            // at any URL the answer redirects to; the service never redirects.
+            'CURLOPT_SSL_VERIFYPEER'    => true,
+            'CURLOPT_FOLLOWLOCATION'    => false,
         ]);
         $curl->setHeader([
             'Content-Type: application/json',
