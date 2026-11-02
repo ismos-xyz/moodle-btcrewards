@@ -104,9 +104,10 @@ class payment_client {
 
         // HTTP 4xx from the service = permanent (bad destination, bad amount),
         // except 429 (daily cap reached), which clears by itself.
-        // HTTP 5xx or transport error (code 0) = transient, worth retrying.
+        // HTTP 5xx, transport error (code 0) or a redirect, which isn't followed
+        // and means the service wasn't reached = transient, worth retrying.
         if ($code < 200 || $code >= 300) {
-            $transient = ($code === 0 || $code === 429 || $code >= 500);
+            $transient = ($code === 0 || ($code >= 300 && $code < 400) || $code === 429 || $code >= 500);
             $detail = '';
             $decoded = json_decode((string) $raw, true);
             if (is_array($decoded)) {

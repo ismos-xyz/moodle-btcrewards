@@ -117,7 +117,7 @@ final class payment_client_test extends \advanced_testcase {
 
     public function test_unreachable_busy_or_capped_service_is_transient(): void {
         $this->resetAfterTest();
-        foreach ([0, 429, 502, 503] as $code) {
+        foreach ([0, 302, 429, 502, 503] as $code) {
             $client = $this->recording_client([$code, '{"detail": "x"}']);
             $result = $client->pay(150, 'student@pay.ismos.xyz', payment_client::payout_key(7));
             $this->assertTrue($result['transient'], "HTTP $code");
@@ -181,7 +181,7 @@ final class payment_client_test extends \advanced_testcase {
                 file_put_contents(__DIR__ . "/leaked", $_SERVER["HTTP_X_INTERNAL_TOKEN"] ?? "");
                 echo "{\"balance_sat\": 1}";
             }');
-        $port = random_int(30000, 60000);
+        $port = $this->free_port();
         $server = $this->serve([PHP_BINARY, '-S', "localhost:$port", "$dir/router.php"], $port);
         try {
             set_config('payment_service_url', "http://localhost:$port", 'local_btcrewards');
@@ -226,14 +226,28 @@ final class payment_client_test extends \advanced_testcase {
             exec("openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost" .
                 " -addext subjectAltName=DNS:localhost -keyout $dir/key.pem -out $dir/cert.pem$quiet");
         }
-        $port = random_int(30000, 60000);
+        $port = $this->free_port();
         $server = $this->serve(['openssl', 's_server', '-accept', (string) $port, '-www',
             '-cert', "$dir/cert.pem", '-key', "$dir/key.pem"], $port);
         return [$server, $port];
     }
 
     /**
+     * A local port nothing listens on.
+     *
+     * @return int
+     */
+    private function free_port(): int {
+        $socket = stream_socket_server('tcp://127.0.0.1:0');
+        $port = (int) substr(strrchr(stream_socket_get_name($socket, false), ':'), 1);
+        fclose($socket);
+        return $port;
+    }
+
+    /**
      * Start a local server and wait until it accepts connections.
+     *
+     * Fails the test if it never does, so a test can't pass against no server at all.
      *
      * @param array $command The server command line.
      * @param int $port The port it listens on.
@@ -241,9 +255,15 @@ final class payment_client_test extends \advanced_testcase {
      */
     private function serve(array $command, int $port) {
         $server = proc_open($command, [['pipe', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);
-        for ($i = 0; $i < 50 && !@fsockopen('localhost', $port); $i++) {
+        for ($i = 0; $i < 50; $i++) {
+            if ($connection = @fsockopen('localhost', $port)) {
+                fclose($connection);
+                return $server;
+            }
             usleep(100000);
         }
-        return $server;
+        proc_terminate($server);
+        proc_close($server);
+        $this->fail('The test server did not start: ' . implode(' ', $command));
     }
 }
