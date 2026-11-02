@@ -135,18 +135,8 @@ final class payment_client_test extends \advanced_testcase {
 
     public function test_service_with_an_untrusted_certificate_is_refused(): void {
         $this->resetAfterTest();
-        exec('command -v openssl', $unused, $status);
-        if ($status !== 0) {
-            $this->markTestSkipped('openssl is needed to serve a self-signed certificate.');
-        }
         // A service on the configured host name, but with a certificate no CA vouches for.
-        $dir = make_request_directory();
-        exec('openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost' .
-            ' -addext subjectAltName=DNS:localhost' .
-            " -keyout $dir/key.pem -out $dir/cert.pem 2>/dev/null");
-        $port = random_int(30000, 60000);
-        $server = $this->serve(['openssl', 's_server', '-accept', (string) $port, '-www',
-            '-cert', "$dir/cert.pem", '-key', "$dir/key.pem"], $port);
+        [$server, $port] = $this->tls_server(make_request_directory(), false);
         try {
             set_config('payment_service_url', "https://localhost:$port", 'local_btcrewards');
             set_config('payment_service_secret', 'test-token', 'local_btcrewards');
@@ -155,6 +145,26 @@ final class payment_client_test extends \advanced_testcase {
             $this->expectException(\moodle_exception::class);
             (new payment_client())->fetch_balance();
         } finally {
+            proc_terminate($server);
+            proc_close($server);
+        }
+    }
+
+    public function test_service_with_a_trusted_certificate_is_reached(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        // The same service, with a certificate from a CA Moodle trusts.
+        $dir = make_request_directory();
+        [$server, $port] = $this->tls_server($dir, true);
+        copy("$dir/ca.pem", "$CFG->dataroot/moodleorgca.crt");
+        try {
+            set_config('payment_service_url', "https://localhost:$port", 'local_btcrewards');
+            set_config('payment_service_secret', 'test-token', 'local_btcrewards');
+
+            // openssl's status page isn't JSON, so the balance reads as zero.
+            $this->assertSame(0, (new payment_client())->fetch_balance()['balance_sat']);
+        } finally {
+            unlink("$CFG->dataroot/moodleorgca.crt");
             proc_terminate($server);
             proc_close($server);
         }
@@ -188,6 +198,38 @@ final class payment_client_test extends \advanced_testcase {
             proc_terminate($server);
             proc_close($server);
         }
+    }
+
+    /**
+     * Start an HTTPS server for localhost.
+     *
+     * @param string $dir Where the certificates go.
+     * @param bool $signed Sign the certificate with a test CA, written to $dir/ca.pem.
+     *                     Otherwise it is self-signed.
+     * @return array The server process and its port.
+     */
+    private function tls_server(string $dir, bool $signed): array {
+        exec('command -v openssl', $unused, $status);
+        if ($status !== 0) {
+            $this->markTestSkipped('openssl is needed to serve HTTPS.');
+        }
+        $quiet = ' 2>/dev/null';
+        if ($signed) {
+            file_put_contents("$dir/san.ext", "subjectAltName=DNS:localhost\n");
+            exec("openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=test-ca" .
+                " -keyout $dir/ca.key -out $dir/ca.pem$quiet");
+            exec("openssl req -newkey rsa:2048 -nodes -subj /CN=localhost" .
+                " -keyout $dir/key.pem -out $dir/cert.csr$quiet");
+            exec("openssl x509 -req -in $dir/cert.csr -CA $dir/ca.pem -CAkey $dir/ca.key -CAcreateserial" .
+                " -days 1 -extfile $dir/san.ext -out $dir/cert.pem$quiet");
+        } else {
+            exec("openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost" .
+                " -addext subjectAltName=DNS:localhost -keyout $dir/key.pem -out $dir/cert.pem$quiet");
+        }
+        $port = random_int(30000, 60000);
+        $server = $this->serve(['openssl', 's_server', '-accept', (string) $port, '-www',
+            '-cert', "$dir/cert.pem", '-key', "$dir/key.pem"], $port);
+        return [$server, $port];
     }
 
     /**
