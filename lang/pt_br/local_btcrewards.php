@@ -97,6 +97,7 @@ $string['admin_failed_heading'] = 'Pagamentos que falharam';
 $string['admin_failed_empty'] = 'Não há pagamentos que falharam.';
 $string['admin_failed_col_error'] = 'Erro';
 $string['admin_failed_release'] = 'Liberar pontos';
+$string['admin_failed_release_confirm'] = '<p>Pagamento {$a->id}: {$a->sats} sats para {$a->destination}. Id do pagamento: {$a->txid}.</p><p><strong>Antes, verifique a carteira do serviço.</strong> Um pagamento marcado como falho ainda pode ser concluído mais tarde. Se você liberar os pontos e isso acontecer, o usuário recebe duas vezes.</p><p>Libere os pontos somente se a carteira mostrar que este pagamento não saiu.</p>';
 $string['admin_failed_released'] = 'Pontos liberados. O usuário pode resgatar de novo.';
 $string['admin_recent_col_attempts'] = 'Tentativas';
 $string['admin_browse_heading'] = 'Todos os pagamentos';

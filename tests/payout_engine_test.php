@@ -122,6 +122,26 @@ final class payout_engine_test extends \advanced_testcase {
         $this->assertCount(2, $client->calls);
     }
 
+    public function test_an_unknown_outcome_never_fails_the_payout(): void {
+        global $DB;
+        $this->resetAfterTest();
+        set_config('max_attempts', 1, 'local_btcrewards');
+        $id = $this->pending_payout(1);  // Already at the limit.
+
+        $this->drain($this->scripted_client([['status' => 'queued', 'retryable' => true]]));
+        $this->assertSame(payout_status::PENDING, $DB->get_field('btcrewards_payout_queue', 'status', ['id' => $id]));
+
+        $this->drain($this->client_during_pay(fn() => throw new \RuntimeException('client bug')));
+        $this->assertDebuggingCalled();
+        $row = $DB->get_record('btcrewards_payout_queue', ['id' => $id]);
+        $this->assertSame(payout_status::PENDING, $row->status);
+        $this->assertSame('exception: client bug', $row->last_error);
+
+        // An earlier attempt had paid it after all.
+        $this->drain($this->scripted_client([['status' => payment_client::STATUS_SETTLED, 'tx_id' => 'tx-1']]));
+        $this->assertSame(payout_status::PAID, $DB->get_field('btcrewards_payout_queue', 'status', ['id' => $id]));
+    }
+
     public function test_service_failure_fails_the_payout_after_the_last_attempt(): void {
         global $DB;
         $this->resetAfterTest();

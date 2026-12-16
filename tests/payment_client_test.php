@@ -87,6 +87,7 @@ final class payment_client_test extends \advanced_testcase {
             $result = $client->pay($sats, 'student@pay.ismos.xyz', payment_client::payout_key(1));
             $this->assertSame(payment_client::STATUS_FAILED, $result['status']);
             $this->assertFalse($result['retryable']);
+            $this->assertFalse($result['transient']);
         }
         $this->assertSame([], $client->requests);
     }
@@ -115,13 +116,52 @@ final class payment_client_test extends \advanced_testcase {
         $this->assertStringContainsString('409', $result['error']);
     }
 
-    public function test_unreachable_busy_or_capped_service_is_transient(): void {
+    public function test_codes_that_do_not_refuse_the_payout_are_transient(): void {
         $this->resetAfterTest();
-        foreach ([0, 302, 429, 502, 503] as $code) {
+        foreach ([0, 300, 302, 401, 403, 404, 408, 429, 500, 502, 503] as $code) {
             $client = $this->recording_client([$code, '{"detail": "x"}']);
             $result = $client->pay(150, 'student@pay.ismos.xyz', payment_client::payout_key(7));
             $this->assertTrue($result['transient'], "HTTP $code");
             $this->assertTrue($result['retryable'], "HTTP $code");
+        }
+    }
+
+    public function test_a_refused_payout_is_final(): void {
+        $this->resetAfterTest();
+        foreach ([400 => '{"detail": "bad address"}', 422 => '{"detail": [{"msg": "too long"}]}'] as $code => $body) {
+            $result = $this->recording_client([$code, $body])
+                ->pay(150, 'student@pay.ismos.xyz', payment_client::payout_key(7));
+            $this->assertSame(payment_client::STATUS_FAILED, $result['status'], "HTTP $code");
+            $this->assertFalse($result['transient'], "HTTP $code");
+            $this->assertFalse($result['retryable'], "HTTP $code");
+        }
+        $this->assertStringContainsString('too long', $result['error']);
+    }
+
+    public function test_an_unusable_success_answer_is_transient(): void {
+        $this->resetAfterTest();
+        $bodies = [
+            '', '{"tx_id": "tx-1", "sta', 'null', '[]', '{}', '"settled"', '<html>login</html>',
+            '{"tx_id": "tx-1"}', '{"tx_id": "tx-1", "status": "queued"}', '{"tx_id": "tx-1", "status": ["settled"]}',
+            '{"status": "accepted"}', '{"tx_id": "", "status": "processing"}', '{"tx_id": null, "status": "settled"}',
+            '{"tx_id": ["tx-1"], "status": "settled"}',
+        ];
+        foreach ($bodies as $body) {
+            $result = $this->recording_client([200, $body])
+                ->pay(150, 'student@pay.ismos.xyz', payment_client::payout_key(7));
+            $this->assertTrue($result['transient'], $body);
+            $this->assertSame('', $result['tx_id'], $body);
+            $this->assertStringContainsString('HTTP 200', $result['error'], $body);
+        }
+    }
+
+    public function test_every_sent_status_with_its_payment_id_is_accepted(): void {
+        $this->resetAfterTest();
+        foreach (['accepted', 'processing', 'settled'] as $status) {
+            $result = $this->recording_client([200, json_encode(['tx_id' => 'tx-1', 'status' => $status])])
+                ->pay(150, 'student@pay.ismos.xyz', payment_client::payout_key(7));
+            $this->assertSame([$status, 'tx-1', false], [$result['status'], $result['tx_id'], $result['transient']]);
+            $this->assertTrue($result['retryable']);
         }
     }
 

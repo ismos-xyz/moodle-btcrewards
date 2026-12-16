@@ -49,6 +49,9 @@ class payment_client {
     /** Terminal failure. */
     public const STATUS_FAILED = 'failed';
 
+    /** HTTP codes with which the service refuses a payout: bad request, key used for another payment, invalid fields. */
+    private const REFUSED_CODES = [400, 409, 422];
+
     public function __construct() {
         $this->baseurl = rtrim((string) get_config('local_btcrewards', 'payment_service_url'), '/');
         $this->secret  = (string) get_config('local_btcrewards', 'payment_service_secret');
@@ -74,9 +77,10 @@ class payment_client {
      *
      * Never throws — transport / HTTP errors are reported as status=failed with
      * a `retryable` flag so the caller can decide whether to retry. `transient`
-     * marks failures that say nothing about the payout itself (service
-     * unreachable, timed out, busy, daily cap reached): the caller should retry
-     * the same key later without counting it as an attempt.
+     * marks answers that don't tell what happened to the payout (service
+     * unreachable, timed out, busy, misconfigured, daily cap reached, garbled
+     * answer): an earlier attempt may have paid it, so the caller must keep it
+     * and retry the same key later without counting it as an attempt.
      *
      * @param int    $sats
      * @param string $destination  Bitcoin address, bolt11, bolt12 offer, or LN address.
@@ -85,14 +89,7 @@ class payment_client {
      */
     public function pay(int $sats, string $destination, string $payoutkey): array {
         if ($sats <= 0) {
-            return [
-                'tx_id'     => '',
-                'status'    => self::STATUS_FAILED,
-                'dest_type' => '',
-                'error'     => "invalid amount: $sats sats",
-                'retryable' => false,
-                'transient' => false,
-            ];
+            return self::no_payment("invalid amount: $sats sats", false);
         }
         $payload = json_encode([
             'payout_id'   => $payoutkey,
@@ -102,37 +99,52 @@ class payment_client {
 
         [$code, $raw] = $this->request('POST', '/pay', $payload, 60000);
 
-        // HTTP 4xx from the service = permanent (bad destination, bad amount),
-        // except 429 (daily cap reached), which clears by itself.
-        // HTTP 5xx, transport error (code 0) or a redirect, which isn't followed
-        // and means the service wasn't reached = transient, worth retrying.
         if ($code < 200 || $code >= 300) {
-            $transient = ($code === 0 || ($code >= 300 && $code < 400) || $code === 429 || $code >= 500);
-            $detail = '';
-            $decoded = json_decode((string) $raw, true);
-            if (is_array($decoded)) {
-                $detail = (string) ($decoded['detail'] ?? $decoded['error'] ?? '');
-            }
-            return [
-                'tx_id'     => '',
-                'status'    => self::STATUS_FAILED,
-                'dest_type' => '',
-                'error'     => "HTTP $code: $detail",
-                'retryable' => $transient,
-                'transient' => $transient,
-            ];
+            // Only the codes the service uses to refuse a payout are final. Any
+            // other says nothing about it: timeouts (0, 408), redirects, a wrong
+            // token or URL (401, 403, 404), the daily cap (429), 5xx.
+            $final = in_array($code, self::REFUSED_CODES, true);
+            $decoded = json_decode($raw, true);
+            $detail = is_array($decoded) ? ($decoded['detail'] ?? $decoded['error'] ?? '') : '';
+            $detail = is_string($detail) ? $detail : json_encode($detail);
+            return self::no_payment("HTTP $code: $detail", !$final);
         }
 
-        $response = json_decode((string) $raw, true) ?: [];
+        $response = json_decode($raw, true);
+        $status = is_array($response) ? ($response['status'] ?? null) : null;
+        $txid = is_array($response) ? ($response['tx_id'] ?? '') : '';
+        $sent = in_array($status, [self::STATUS_ACCEPTED, self::STATUS_PROCESSING, self::STATUS_SETTLED], true);
+        // Without its tx_id, a sent payment could never be matched to its webhook.
+        if (!is_string($txid) || ($sent ? $txid === '' : $status !== self::STATUS_FAILED)) {
+            return self::no_payment("HTTP $code: unusable answer: " . shorten_text(clean_param($raw, PARAM_TEXT), 200), true);
+        }
         return [
-            'tx_id'     => (string) ($response['tx_id'] ?? ''),
-            'status'    => (string) ($response['status'] ?? ''),
+            'tx_id'     => $txid,
+            'status'    => $status,
             'dest_type' => (string) ($response['dest_type'] ?? ''),
             'error'     => (string) ($response['error'] ?? ''),
             // Default to retryable=true if the service omits the flag, so older
             // service builds stay compatible.
             'retryable' => (bool) ($response['retryable'] ?? true),
             'transient' => false,
+        ];
+    }
+
+    /**
+     * A pay() result for an answer that carries no payment.
+     *
+     * @param string $error
+     * @param bool   $transient True if the payout may still have been paid; false if it was refused.
+     * @return array
+     */
+    private static function no_payment(string $error, bool $transient): array {
+        return [
+            'tx_id'     => '',
+            'status'    => self::STATUS_FAILED,
+            'dest_type' => '',
+            'error'     => $error,
+            'retryable' => $transient,
+            'transient' => $transient,
         ];
     }
 
