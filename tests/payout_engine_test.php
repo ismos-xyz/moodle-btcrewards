@@ -17,6 +17,7 @@
 namespace local_btcrewards;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Tests for draining the payout queue.
@@ -149,5 +150,108 @@ final class payout_engine_test extends \advanced_testcase {
         $this->drain($client);
 
         $this->assertSame(payout_status::FAILED, $DB->get_field('btcrewards_payout_queue', 'status', ['id' => $id]));
+    }
+
+    /**
+     * A client whose pay() runs $during, as if it happened while the call was in flight.
+     *
+     * @param callable $during Returns the pay() result, or throws.
+     * @return payment_client
+     */
+    private function client_during_pay(callable $during): payment_client {
+        return new class ($during) extends payment_client {
+            /**
+             * @param \Closure $during Returns the pay() result, or throws.
+             */
+            public function __construct(
+                /** @var \Closure Returns the pay() result, or throws. */
+                private \Closure $during
+            ) {
+                parent::__construct();
+            }
+
+            public function pay(int $sats, string $destination, string $payoutkey): array {
+                return ($this->during)() + ['tx_id' => '', 'dest_type' => '', 'error' => '', 'transient' => false];
+            }
+        };
+    }
+
+    /**
+     * Answers to a /pay call that a webhook overtakes.
+     *
+     * @return array[]
+     */
+    public static function overtaken_answers(): array {
+        return [
+            'accepted' => [['status' => payment_client::STATUS_PROCESSING, 'tx_id' => 'tx-1']],
+            'retryable failure' => [['status' => payment_client::STATUS_FAILED, 'retryable' => true, 'error' => 'no route']],
+            'final failure' => [['status' => payment_client::STATUS_FAILED, 'retryable' => false, 'error' => 'bad address']],
+            'transient failure' => [['status' => payment_client::STATUS_FAILED, 'transient' => true, 'error' => 'HTTP 0: ']],
+            'exception' => [null],
+        ];
+    }
+
+    /**
+     * @param array|null $answer What pay() returns, or null to throw.
+     */
+    #[DataProvider('overtaken_answers')]
+    public function test_a_webhook_during_the_call_wins_over_its_answer(?array $answer): void {
+        global $DB;
+        $this->resetAfterTest();
+        set_config('max_attempts', 1, 'local_btcrewards');
+
+        foreach (['settled' => payout_status::PAID, 'failed' => payout_status::FAILED] as $event => $expected) {
+            $id = $this->pending_payout();
+            $DB->set_field('btcrewards_payout_queue', 'txid', 'tx-1', ['id' => $id]);
+
+            $this->drain($this->client_during_pay(function () use ($answer, $event) {
+                payout_event::apply('tx-1', $event, 'preimage-1');
+                return $answer ?? throw new \RuntimeException('client bug');
+            }));
+            if ($answer === null) {
+                $this->assertDebuggingCalled();
+            }
+
+            $row = $DB->get_record('btcrewards_payout_queue', ['id' => $id]);
+            $this->assertSame($expected, $row->status);
+            $this->assertSame('preimage-1', $row->preimage);
+            $this->assertNull($row->last_error);
+            $DB->delete_records('btcrewards_payout_queue', ['id' => $id]);
+        }
+    }
+
+    public function test_a_settled_answer_is_kept_when_a_failed_webhook_arrives_during_the_call(): void {
+        global $DB;
+        $this->resetAfterTest();
+        set_config('max_attempts', 5, 'local_btcrewards');
+        $id = $this->pending_payout();
+        $DB->set_field('btcrewards_payout_queue', 'txid', 'tx-1', ['id' => $id]);
+
+        $this->drain($this->client_during_pay(function () {
+            payout_event::apply('tx-1', 'failed');
+            return ['status' => payment_client::STATUS_SETTLED, 'tx_id' => 'tx-1'];
+        }));
+
+        $this->assertSame(payout_status::PAID, $DB->get_field('btcrewards_payout_queue', 'status', ['id' => $id]));
+    }
+
+    public function test_a_payout_settled_while_an_earlier_one_was_sent_is_not_submitted(): void {
+        global $DB;
+        $this->resetAfterTest();
+        set_config('max_attempts', 5, 'local_btcrewards');
+        $ids = [$this->pending_payout(), $this->pending_payout()];
+        $DB->set_field('btcrewards_payout_queue', 'txid', 'tx-a', ['id' => $ids[0]]);
+        $DB->set_field('btcrewards_payout_queue', 'txid', 'tx-b', ['id' => $ids[1]]);
+        $calls = 0;
+
+        $this->drain($this->client_during_pay(function () use (&$calls) {
+            $calls++;
+            payout_event::apply('tx-a', 'settled');
+            payout_event::apply('tx-b', 'settled');
+            return ['status' => payment_client::STATUS_PROCESSING];
+        }));
+
+        $this->assertSame(1, $calls);
+        $this->assertSame(2, $DB->count_records('btcrewards_payout_queue', ['status' => payout_status::PAID]));
     }
 }

@@ -34,8 +34,11 @@ class payout_engine {
     /** @var points_source */
     private $source;
 
-    public function __construct() {
-        $this->source = points_source_factory::get();
+    /**
+     * @param points_source|null $source Defaults to the configured points source.
+     */
+    public function __construct(?points_source $source = null) {
+        $this->source = $source ?? points_source_factory::get();
     }
 
     /**
@@ -68,33 +71,57 @@ class payout_engine {
     /**
      * Claim all unclaimed points as a queued payout.
      *
-     * @throws \moodle_exception When misconfigured, below threshold, or missing address.
+     * @param int    $userid
+     * @param string $destination
+     * @param bool   $adminoverride Skip the course's approval step.
+     * @param payment_client|null $client Defaults to a client for the configured service.
+     * @return int Id of the new payout.
+     * @throws \moodle_exception When misconfigured, below threshold, missing address, or already claiming.
      */
-    public function claim(int $userid, string $destination, bool $adminoverride = false): int {
+    public function claim(
+        int $userid, string $destination, bool $adminoverride = false, ?payment_client $client = null
+    ): int {
+        $destination = $this->validate_destination($destination);
+
+        // One claim at a time per user. A second one (e.g. a double-clicked
+        // submit) is refused rather than queued: the first takes every point.
+        $lock = \core\lock\lock_config::get_lock_factory('local_btcrewards')->get_lock("claim_$userid", 0);
+        if (!$lock) {
+            throw new \moodle_exception('claim_concurrent', 'local_btcrewards');
+        }
+        try {
+            return $this->claim_locked($userid, $destination, $adminoverride, $client ?? new payment_client());
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Claim the user's unclaimed points while holding their claim lock.
+     */
+    private function claim_locked(
+        int $userid, string $destination, bool $adminoverride, payment_client $client
+    ): int {
         global $DB;
 
-        $destination = $this->validate_destination($destination);
-        $usdcents    = $this->compute_claim_value($userid);
-
-        $pointids = $this->source->get_unclaimed_point_ids($userid);
-        if (empty($pointids)) {
-            throw new \moodle_exception('claim_below_threshold', 'local_btcrewards');
-        }
+        // Read the points once: the amount and the linked rows must come from
+        // the same read, or points awarded in between change only one of them.
+        $points   = $this->source->get_unclaimed_rows($userid);
+        $pointids = array_keys($points);
+        $usdcents = $this->compute_claim_value(array_sum($points));
 
         $this->validate_ln_address($destination);
 
-        $client = new payment_client();
         [$ratecents, $sats] = $this->lock_rate_and_sats($usdcents, $client);
 
         $initialstatus = $adminoverride
             ? payout_status::PENDING
             : $this->initial_status_for_points($pointids);
 
-        // Two parallel claim() calls (e.g. a double-clicked submit) can both
-        // pass the threshold check above before either inserts. The unique
-        // index on btcrewards_payout_items.pointsid means the loser's items
-        // insert blows up; wrapping the writes in a transaction means the
-        // loser's queue row also rolls back, leaving no orphan to be paid.
+        // Second line of defence behind the lock: the unique index on
+        // btcrewards_payout_items.pointsid rejects points already linked to a
+        // payout, and the transaction rolls this claim's queue row back too,
+        // leaving no orphan to be paid.
         $transaction = $DB->start_delegated_transaction();
         try {
             $payoutid = $this->persist_claim(
@@ -137,13 +164,14 @@ class payout_engine {
     }
 
     /**
-     * Read pricing config, compute the user's claim value in USD cents, and
-     * gate against the configured minimum payout.
+     * Read pricing config, compute the value of the claimed points in USD
+     * cents, and gate against the configured minimum payout.
      *
+     * @param int $points
      * @return int USD cents the user is claiming.
      * @throws \moodle_exception
      */
-    private function compute_claim_value(int $userid): int {
+    private function compute_claim_value(int $points): int {
         $minpayoutcents = local_btcrewards_min_payout_cents();
         $centsperpoint  = local_btcrewards_cents_per_point();
 
@@ -151,7 +179,7 @@ class payout_engine {
             throw new \moodle_exception('claim_misconfigured', 'local_btcrewards');
         }
 
-        $usdcents = $this->source->get_unclaimed_points($userid) * $centsperpoint;
+        $usdcents = $points * $centsperpoint;
         if ($usdcents < $minpayoutcents) {
             throw new \moodle_exception('claim_below_threshold', 'local_btcrewards',
                 '', number_format($minpayoutcents / 100, 2));
@@ -299,10 +327,9 @@ class payout_engine {
      * loop only moves rows from PENDING to ACCEPTED (or PAID/FAILED if the
      * service responds synchronously).
      *
-     * Each row is processed inside a try/finally that guarantees the row
-     * update — if anything between pay() and the status decision throws, we
-     * still persist the attempts counter and any tx_id we received, so the
-     * next cron tick can't accidentally re-pay.
+     * The service's webhook can change a row while /pay is in flight, so each
+     * result is written only if the row is still pending: the webhook's final
+     * state wins over the older /pay answer.
      *
      * @param payment_client|null $client Defaults to a client for the configured service.
      */
@@ -312,54 +339,68 @@ class payout_engine {
         $maxattempts = (int) get_config('local_btcrewards', 'max_attempts');
         $client = $client ?? new payment_client();
 
-        $rows = $DB->get_records('btcrewards_payout_queue', ['status' => payout_status::PENDING]);
-        foreach ($rows as $row) {
-            if ((int) $row->attempts >= $maxattempts) {
-                $row->status = payout_status::FAILED;
-                $row->timemodified = time();
-                $DB->update_record('btcrewards_payout_queue', $row);
+        $ids = $DB->get_fieldset_select('btcrewards_payout_queue', 'id', 'status = ?', [payout_status::PENDING]);
+        foreach ($ids as $id) {
+            // Earlier rows can take a minute each: check this one is still pending.
+            $row = $DB->get_record('btcrewards_payout_queue', ['id' => $id, 'status' => payout_status::PENDING]);
+            if (!$row) {
                 continue;
             }
+            if ((int) $row->attempts >= $maxattempts) {
+                payout_queue::transition($row->id, payout_status::PENDING, payout_status::FAILED);
+                continue;
+            }
+            $this->submit($row, $client, $maxattempts);
+        }
+    }
 
-            try {
-                $result = $client->pay(
-                    (int) $row->sats,
-                    (string) $row->destination,
-                    payment_client::payout_key((int) $row->id)
-                );
-                $row->timemodified = time();
-                if (!empty($result['transient'])) {
-                    // The service never handled this payout (unreachable, timed
-                    // out, busy or at its daily cap). Retry the same key next run
-                    // without spending an attempt: giving up here could fail a
-                    // payout whose payment actually went out, and the student's
-                    // new claim would then pay a second time.
-                    $row->last_error = (string) $result['error'];
-                    continue;
-                }
-                $row->attempts = (int) $row->attempts + 1;
+    /**
+     * Submit one pending payout and record the outcome.
+     */
+    private function submit(\stdClass $row, payment_client $client, int $maxattempts): void {
+        $attempts = (int) $row->attempts + 1;
+        $fields = [];
+        try {
+            $result = $client->pay(
+                (int) $row->sats,
+                (string) $row->destination,
+                payment_client::payout_key((int) $row->id)
+            );
+            if (!empty($result['transient'])) {
+                // The service never handled this payout (unreachable, timed
+                // out, busy or at its daily cap). Retry the same key next run
+                // without spending an attempt: giving up here could fail a
+                // payout whose payment actually went out, and the student's
+                // new claim would then pay a second time.
+                $status = payout_status::PENDING;
+                $fields['last_error'] = (string) $result['error'];
+            } else {
+                $fields['attempts'] = $attempts;
                 if (!empty($result['tx_id'])) {
-                    $row->txid = $result['tx_id'];
+                    $fields['txid'] = $result['tx_id'];
                 }
                 if (!empty($result['dest_type'])) {
-                    $row->dest_type = $result['dest_type'];
+                    $fields['dest_type'] = $result['dest_type'];
                 }
-                $row->last_error = !empty($result['error']) ? (string) $result['error'] : null;
-                $row->status = $this->next_status($result, (int) $row->attempts, $maxattempts);
-            } catch (\Throwable $e) {
-                // pay() doesn't throw under normal HTTP/timeout conditions, so
-                // hitting this means an unexpected error inside the client or
-                // status mapping. Burn an attempt and keep moving.
-                debugging('payout submit error: ' . $e->getMessage(), DEBUG_DEVELOPER);
-                $row->attempts = (int) $row->attempts + 1;
-                $row->timemodified = time();
-                $row->last_error = 'exception: ' . $e->getMessage();
-                if ((int) $row->attempts >= $maxattempts) {
-                    $row->status = payout_status::FAILED;
-                }
-            } finally {
-                $DB->update_record('btcrewards_payout_queue', $row);
+                $fields['last_error'] = !empty($result['error']) ? (string) $result['error'] : null;
+                $status = $this->next_status($result, $attempts, $maxattempts);
             }
+        } catch (\Throwable $e) {
+            // pay() doesn't throw under normal HTTP/timeout conditions, so
+            // hitting this means an unexpected error inside the client or
+            // status mapping. Burn an attempt and keep moving.
+            debugging('payout submit error: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            $fields['attempts'] = $attempts;
+            $fields['last_error'] = 'exception: ' . $e->getMessage();
+            $status = $attempts >= $maxattempts ? payout_status::FAILED : payout_status::PENDING;
+        }
+
+        if (!payout_queue::transition($row->id, payout_status::PENDING, $status, $fields)
+                && $status === payout_status::PAID) {
+            // The row changed during the call, and the service says the money
+            // left: that must not stay recorded as failed. Apply it as the
+            // settled webhook would.
+            payout_event::apply((string) ($fields['txid'] ?? $row->txid), 'settled');
         }
     }
 
