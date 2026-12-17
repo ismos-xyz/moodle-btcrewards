@@ -25,6 +25,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
  * @package    local_btcrewards
  * @copyright  2026 local_btcrewards contributors
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \local_btcrewards\payout_engine
+ * @covers     \local_btcrewards\points_source\native
  */
 #[CoversClass(payout_engine::class)]
 #[CoversClass(native::class)]

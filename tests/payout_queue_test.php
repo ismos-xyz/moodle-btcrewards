@@ -24,6 +24,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
  * @package    local_btcrewards
  * @copyright  2026 local_btcrewards contributors
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \local_btcrewards\payout_queue
+ * @covers     \local_btcrewards\payout_engine
  */
 #[CoversClass(payout_queue::class)]
 #[CoversClass(payout_engine::class)]
