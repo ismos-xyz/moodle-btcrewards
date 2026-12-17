@@ -39,6 +39,8 @@ final class payment_client_test extends \advanced_testcase {
             public array $requests = [];
 
             /**
+             * Store the response every request returns.
+             *
              * @param array $response [HTTP code, raw body]
              */
             public function __construct(
@@ -48,6 +50,15 @@ final class payment_client_test extends \advanced_testcase {
                 parent::__construct();
             }
 
+            /**
+             * Record the request and return the stored response.
+             *
+             * @param string $method
+             * @param string $path
+             * @param string|null $body
+             * @param int $timeoutms
+             * @return array
+             */
             protected function request(string $method, string $path, ?string $body, int $timeoutms = 3000): array {
                 $this->requests[] = [$method, $path, json_decode((string) $body, true)];
                 return $this->response;
@@ -176,14 +187,17 @@ final class payment_client_test extends \advanced_testcase {
     public function test_release_check_asks_about_the_payout_key(): void {
         $this->resetAfterTest();
         $client = $this->recording_client([200, json_encode(
-            ['payout_id' => 'x', 'releasable' => false, 'reason' => 'it can still settle', 'releasable_at' => 1800000000])]);
+            ['payout_id' => 'x', 'releasable' => false, 'reason' => 'it can still settle', 'releasable_at' => 1800000000]
+        )]);
 
         $answer = $client->release_check(42);
 
         $this->assertSame(['releasable' => false, 'reason' => 'it can still settle', 'releasable_at' => 1800000000,
             'check_by_hand' => false], $answer);
-        $this->assertSame(['GET', '/payouts/release?payout_id=' . rawurlencode(payment_client::payout_key(42)), null],
-            $client->requests[0]);
+        $this->assertSame(
+            ['GET', '/payouts/release?payout_id=' . rawurlencode(payment_client::payout_key(42)), null],
+            $client->requests[0]
+        );
     }
 
     public function test_release_check_without_a_clear_answer_throws(): void {
@@ -231,7 +245,7 @@ final class payment_client_test extends \advanced_testcase {
             set_config('payment_service_url', "https://localhost:$port", 'local_btcrewards');
             set_config('payment_service_secret', 'test-token', 'local_btcrewards');
 
-            // openssl's status page isn't JSON, so the balance reads as zero.
+            // The openssl status page isn't JSON, so the balance reads as zero.
             $this->assertSame(0, (new payment_client())->fetch_balance()['balance_sat']);
         } finally {
             unlink("$CFG->dataroot/moodleorgca.crt");

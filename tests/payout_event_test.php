@@ -99,6 +99,14 @@ final class payout_event_test extends \advanced_testcase {
         ];
     }
 
+    /**
+     * Each event moves a payout from its status to the expected one.
+     *
+     * @param string $before Status before the event.
+     * @param string $event  'settled' or 'failed'.
+     * @param string $after  Expected status after the event.
+     * @dataProvider transitions (for PHPUnit 9, Moodle 4.5; PHPUnit 10+ reads the attribute)
+     */
     #[DataProvider('transitions')]
     public function test_transition(string $before, string $event, string $after): void {
         $this->resetAfterTest();

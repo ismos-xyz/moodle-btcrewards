@@ -40,6 +40,8 @@ final class payout_engine_test extends \advanced_testcase {
             public array $calls = [];
 
             /**
+             * Store the results pay() returns.
+             *
              * @param array[] $results Results pay() returns, one per call.
              */
             public function __construct(
@@ -49,6 +51,14 @@ final class payout_engine_test extends \advanced_testcase {
                 parent::__construct();
             }
 
+            /**
+             * Record the call and return the next stored result.
+             *
+             * @param int $sats
+             * @param string $destination
+             * @param string $payoutkey
+             * @return array
+             */
             public function pay(int $sats, string $destination, string $payoutkey): array {
                 $this->calls[] = [$sats, $destination, $payoutkey];
                 return array_shift($this->results) + ['tx_id' => '', 'dest_type' => '', 'error' => '', 'transient' => false];
@@ -181,6 +191,8 @@ final class payout_engine_test extends \advanced_testcase {
     private function client_during_pay(callable $during): payment_client {
         return new class ($during) extends payment_client {
             /**
+             * Store the callback that pay() runs.
+             *
              * @param \Closure $during Returns the pay() result, or throws.
              */
             public function __construct(
@@ -190,6 +202,14 @@ final class payout_engine_test extends \advanced_testcase {
                 parent::__construct();
             }
 
+            /**
+             * Run the stored callback and return its result.
+             *
+             * @param int $sats
+             * @param string $destination
+             * @param string $payoutkey
+             * @return array
+             */
             public function pay(int $sats, string $destination, string $payoutkey): array {
                 return ($this->during)() + ['tx_id' => '', 'dest_type' => '', 'error' => '', 'transient' => false];
             }
@@ -212,7 +232,10 @@ final class payout_engine_test extends \advanced_testcase {
     }
 
     /**
+     * A webhook that arrives while /pay is in flight decides the payout's final status.
+     *
      * @param array|null $answer What pay() returns, or null to throw.
+     * @dataProvider overtaken_answers (for PHPUnit 9, Moodle 4.5; PHPUnit 10+ reads the attribute)
      */
     #[DataProvider('overtaken_answers')]
     public function test_a_webhook_during_the_call_wins_over_its_answer(?array $answer): void {

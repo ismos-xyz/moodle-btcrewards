@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Native points source backed by btcrewards_points.
@@ -16,14 +24,15 @@
 
 namespace local_btcrewards\points_source;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Native built-in implementation of the points source interface.
  */
 class native implements base {
     /**
-     * {@inheritdoc}
+     * Return the total lifetime points for a user.
+     *
+     * @param int $userid
+     * @return int
      */
     public function get_points(int $userid): int {
         global $DB;
@@ -32,7 +41,10 @@ class native implements base {
     }
 
     /**
-     * {@inheritdoc}
+     * Return the total unclaimed points for a user (not yet linked to any payout).
+     *
+     * @param int $userid
+     * @return int
      */
     public function get_unclaimed_points(int $userid): int {
         global $DB;
@@ -44,7 +56,11 @@ class native implements base {
     }
 
     /**
-     * {@inheritdoc}
+     * Return a user's unclaimed point rows, read in one query so a claim can
+     * value exactly the rows it links.
+     *
+     * @param int $userid
+     * @return int[] Points of each row, keyed by row id.
      */
     public function get_unclaimed_rows(int $userid): array {
         global $DB;

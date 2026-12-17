@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Read-only queries used by the admin payout page.
@@ -16,8 +24,9 @@
 
 namespace local_btcrewards;
 
-defined('MOODLE_INTERNAL') || die();
-
+/**
+ * Read-only queries behind the admin payout page.
+ */
 class payout_finder {
     /**
      * Queue rows awaiting admin approval, joined with the submitting user.
@@ -51,6 +60,9 @@ class payout_finder {
      * Paginated/filtered listing of payouts for the admin browse section.
      *
      * @param array $filters {status: string, q_user: string, q_dest: string, from: int, to: int}
+     * @param int $page Zero-based page number.
+     * @param int $pagesize Rows per page.
+     * @return array
      */
     public static function search_payouts(array $filters, int $page = 0, int $pagesize = 25): array {
         global $DB;
@@ -67,6 +79,9 @@ class payout_finder {
 
     /**
      * Count rows matching the same filters as search_payouts().
+     *
+     * @param array $filters Same filters as search_payouts().
+     * @return int
      */
     public static function count_payouts(array $filters): int {
         global $DB;
@@ -77,6 +92,12 @@ class payout_finder {
         );
     }
 
+    /**
+     * Build the WHERE clause and its parameters for the payout search filters.
+     *
+     * @param array $filters Same filters as search_payouts().
+     * @return array [string $where, array $params]
+     */
     private static function build_search_where(array $filters): array {
         global $DB;
         $where = ['1=1'];
@@ -90,8 +111,8 @@ class payout_finder {
             $needle = '%' . $DB->sql_like_escape($filters['q_user']) . '%';
             $where[] = '('
                 . $DB->sql_like('u.firstname', '?', false, false) . ' OR '
-                . $DB->sql_like('u.lastname',  '?', false, false) . ' OR '
-                . $DB->sql_like('u.email',     '?', false, false) . ')';
+                . $DB->sql_like('u.lastname', '?', false, false) . ' OR '
+                . $DB->sql_like('u.email', '?', false, false) . ')';
             $params[] = $needle;
             $params[] = $needle;
             $params[] = $needle;
@@ -100,7 +121,7 @@ class payout_finder {
             $needle = '%' . $DB->sql_like_escape($filters['q_dest']) . '%';
             $where[] = '('
                 . $DB->sql_like('q.destination', '?', false, false) . ' OR '
-                . $DB->sql_like('q.txid',        '?', false, false) . ')';
+                . $DB->sql_like('q.txid', '?', false, false) . ')';
             $params[] = $needle;
             $params[] = $needle;
         }
@@ -118,6 +139,10 @@ class payout_finder {
     /**
      * Users whose unclaimed-points value reaches the configured payout
      * threshold. Powers the admin "trigger payout" section.
+     *
+     * @param int $centsperpoint Value of one point, in US cents.
+     * @param int $minpayoutcents Minimum payout, in US cents.
+     * @return array
      */
     public static function users_above_threshold(int $centsperpoint, int $minpayoutcents): array {
         global $DB;

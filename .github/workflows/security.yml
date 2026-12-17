@@ -1,0 +1,52 @@
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+jobs:
+  gitleaks:
+    name: Gitleaks (secrets in the git history)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # full history, to scan every commit
+          persist-credentials: false
+      # Official binary, checksum-verified, instead of gitleaks/gitleaks-action:
+      # the action needs a licence (GITLEAKS_LICENSE) in organisation repos.
+      - name: Install gitleaks
+        run: |
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL --proto '=https' --tlsv1.2 -o "$tarball" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          echo "${GITLEAKS_SHA256}  ${tarball}" | sha256sum -c -
+          tar -xzf "$tarball" gitleaks
+      - name: Gitleaks scan
+        run: ./gitleaks git --redact --verbose .
+
+  semgrep:
+    name: Semgrep (PHP SAST)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install semgrep
+        run: pip install --only-binary ":all:" semgrep==1.182.1
+      - name: Semgrep scan
+        run: semgrep scan --config p/php --config p/security-audit --metrics=off --error .
+
+# The live HTTP security tests (tests/security) need a running Moodle with the plugin installed and
+# configured; run them locally with moodle-plugin-matrix (see README).

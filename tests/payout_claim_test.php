@@ -66,6 +66,11 @@ final class payout_claim_test extends \advanced_testcase {
      */
     private function claim(?native $source = null): int {
         $client = new class extends payment_client {
+            /**
+             * Return a fixed BTC/USD rate.
+             *
+             * @return int
+             */
             public function fetch_rate(): int {
                 return 6000000;
             }
@@ -82,6 +87,8 @@ final class payout_claim_test extends \advanced_testcase {
     private function source_then(\Closure $after): native {
         return new class ($after) extends native {
             /**
+             * Store the callback to run after the first read.
+             *
              * @param \Closure|null $after
              */
             public function __construct(
@@ -90,6 +97,12 @@ final class payout_claim_test extends \advanced_testcase {
             ) {
             }
 
+            /**
+             * Read the unclaimed rows, then run the callback once.
+             *
+             * @param int $userid
+             * @return int[]
+             */
             public function get_unclaimed_rows(int $userid): array {
                 $rows = parent::get_unclaimed_rows($userid);
                 [$after, $this->after] = [$this->after, null];
@@ -109,7 +122,9 @@ final class payout_claim_test extends \advanced_testcase {
         foreach ($DB->get_records('btcrewards_payout_queue') as $payout) {
             $points = $DB->get_field_sql(
                 'SELECT COALESCE(SUM(p.points), 0) FROM {btcrewards_points} p
-                   JOIN {btcrewards_payout_items} pi ON pi.pointsid = p.id WHERE pi.payoutid = ?', [$payout->id]);
+                   JOIN {btcrewards_payout_items} pi ON pi.pointsid = p.id WHERE pi.payoutid = ?',
+                [$payout->id]
+            );
             $this->assertEquals($points, $payout->usd_cents);
         }
     }

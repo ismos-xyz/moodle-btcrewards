@@ -44,6 +44,15 @@ the payment service may send it after the rows are gone, and its webhook then
 finds no payout (404) until the service gives up. The saved Lightning address
 is a custom profile field, handled by Moodle's profile field privacy provider.
 
+## Requirements
+
+- Moodle 4.5 to 5.3, PHP 8.1 or later.
+- A running payout service that holds the wallet:
+  [moodle-rewards-payout-service](https://github.com/ismos-xyz/moodle-rewards-payout-service).
+  The plugin never holds keys or funds; without the service, points are
+  recorded but nothing is paid.
+- Moodle cron.
+
 ## Installation
 
 1. Drop `local/btcrewards/` into your Moodle codebase.
@@ -74,3 +83,26 @@ make purge      # stop and wipe volumes
 
 The dev tree lives under `.dev/` (gitignored). The plugin is bind-mounted
 into the webserver container.
+
+## Tests
+
+- **PHPUnit:** `vendor/bin/phpunit --testsuite local_btcrewards_testsuite`
+  from an initialised Moodle PHPUnit environment (`make phpunit-init` and
+  `make phpunit` with the dev tree above).
+- **CI:** `.github/workflows/ci.yml` runs moodle-plugin-ci (lint, phpcs
+  `moodle-extra`, phpdoc, validate, savepoints, PHPUnit) on every supported
+  Moodle release. `security.yml` scans the git history with gitleaks and the
+  code with semgrep.
+- **Live security tests:** `tests/security` sends real HTTP requests to the
+  plugin's entry points (webhook signature and replay window, login and
+  session key on every page and action, escaping). Run them against a Moodle
+  with the plugin installed, for example with
+  [moodle-plugin-matrix](https://github.com/ismos-xyz/moodle-plugin-matrix):
+
+  ```sh
+  pip install -r tests/security/requirements.txt
+  ./matrix test -- pytest ../moodle-btcrewards/tests/security -q
+  ```
+
+  Set `BTCREWARDS_WEBHOOK_SECRET` to the site's webhook secret and
+  `MOODLE_ADMIN_PASSWORD` to its admin password. No test changes a payout.

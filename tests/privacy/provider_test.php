@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 namespace local_btcrewards\privacy;
 
@@ -22,7 +30,9 @@ use core_privacy\local\request\writer;
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(provider::class)]
 final class provider_test extends \core_privacy\tests\provider_testcase {
-    /** Discover points-only and payout-only users without including unrelated users. */
+    /**
+     * Discover points-only and payout-only users without including unrelated users.
+     */
     public function test_discover_personal_data(): void {
         global $DB;
         $this->resetAfterTest();
@@ -48,7 +58,9 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $this->assertEmpty($userlist->get_userids());
     }
 
-    /** Export all records and their relationships only for approved user contexts. */
+    /**
+     * Export all records and their relationships only for approved user contexts.
+     */
     public function test_export_user_data(): void {
         $this->resetAfterTest();
         $user = $this->getDataGenerator()->create_user();
@@ -74,7 +86,9 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $this->assertFalse(writer::with_context(\context_user::instance($other->id))->has_any_data());
     }
 
-    /** Each deletion entry point honours approval and preserves other users' history. */
+    /**
+     * Each deletion entry point honours approval and preserves other users' history.
+     */
     public function test_delete_user_data(): void {
         global $DB;
         $this->resetAfterTest();

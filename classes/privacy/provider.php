@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 namespace local_btcrewards\privacy;
 
@@ -28,9 +36,8 @@ use core_privacy\local\request\writer;
  */
 class provider implements
     \core_privacy\local\metadata\provider,
-    \core_privacy\local\request\plugin\provider,
-    \core_privacy\local\request\core_userlist_provider {
-
+    \core_privacy\local\request\core_userlist_provider,
+    \core_privacy\local\request\plugin\provider {
     /**
      * Describe personal records and the data sent to the payment service.
      * @param collection $collection Metadata collection.
@@ -81,8 +88,10 @@ class provider implements
     public static function get_contexts_for_userid(int $userid): contextlist {
         global $DB;
         $contextlist = new contextlist();
-        if ($DB->record_exists('btcrewards_points', ['userid' => $userid]) ||
-                $DB->record_exists('btcrewards_payout_queue', ['userid' => $userid])) {
+        if (
+            $DB->record_exists('btcrewards_points', ['userid' => $userid]) ||
+                $DB->record_exists('btcrewards_payout_queue', ['userid' => $userid])
+        ) {
             $contextlist->add_user_context($userid);
         }
         return $contextlist;
@@ -98,8 +107,11 @@ class provider implements
             return;
         }
         foreach (['btcrewards_points', 'btcrewards_payout_queue'] as $table) {
-            $userlist->add_from_sql('userid', "SELECT userid FROM {{$table}} WHERE userid = :userid",
-                ['userid' => $context->instanceid]);
+            $userlist->add_from_sql(
+                'userid',
+                "SELECT userid FROM {{$table}} WHERE userid = :userid",
+                ['userid' => $context->instanceid]
+            );
         }
     }
 
@@ -178,10 +190,12 @@ class provider implements
     private static function delete_user_data(int $userid): void {
         global $DB;
         $transaction = $DB->start_delegated_transaction();
-        $DB->delete_records_select('btcrewards_payout_items',
+        $DB->delete_records_select(
+            'btcrewards_payout_items',
             'payoutid IN (SELECT id FROM {btcrewards_payout_queue} WHERE userid = :payoutuserid)
              OR pointsid IN (SELECT id FROM {btcrewards_points} WHERE userid = :pointsuserid)',
-            ['payoutuserid' => $userid, 'pointsuserid' => $userid]);
+            ['payoutuserid' => $userid, 'pointsuserid' => $userid]
+        );
         $DB->delete_records('btcrewards_payout_queue', ['userid' => $userid]);
         $DB->delete_records('btcrewards_points', ['userid' => $userid]);
         $transaction->allow_commit();

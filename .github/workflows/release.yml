@@ -1,0 +1,31 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  plugin-zip:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+
+      - name: Build installable plugin zip
+        # .gitattributes export-ignore leaves dev-only files (CI, local test setup) out.
+        # The tag goes through env, never straight into the script, so a crafted tag name cannot inject commands.
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: git archive --format=zip --prefix=btcrewards/ -o "local_btcrewards-${TAG}.zip" "refs/tags/${TAG}"
+
+      - name: Attach zip to the release
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$TAG" "local_btcrewards-${TAG}.zip" --clobber

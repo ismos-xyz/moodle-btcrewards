@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Per-quiz (grade-item) reward config.
@@ -16,13 +24,24 @@
 
 namespace local_btcrewards;
 
-defined('MOODLE_INTERNAL') || die();
-
+/**
+ * Points awarded for passing a grade item (quiz or other activity).
+ */
 class quiz_config extends item_config {
+    /**
+     * Name of the config table.
+     *
+     * @return string
+     */
     protected static function table(): string {
         return 'btcrewards_quiz_config';
     }
 
+    /**
+     * Name of the column that holds the item id.
+     *
+     * @return string
+     */
     protected static function key_column(): string {
         return 'gradeitemid';
     }
@@ -30,6 +49,9 @@ class quiz_config extends item_config {
     /**
      * List the course's grade-items along with their configured points (if any).
      * Returns rows with: id, itemname, itemmodule, iteminstance, points (null if none).
+     *
+     * @param int $courseid The course id.
+     * @return array
      */
     public static function list_for_course(int $courseid): array {
         global $DB;

@@ -61,6 +61,8 @@ final class payout_queue_test extends \advanced_testcase {
             public array $asked = [];
 
             /**
+             * Store the answer release_check() gives.
+             *
              * @param array|null $answer
              */
             public function __construct(
@@ -70,6 +72,12 @@ final class payout_queue_test extends \advanced_testcase {
                 parent::__construct();
             }
 
+            /**
+             * Record the call and return the stored answer, or throw when there is none.
+             *
+             * @param int $payoutid
+             * @return array
+             */
             public function release_check(int $payoutid): array {
                 $this->asked[] = $payoutid;
                 return $this->answer ?? throw new \moodle_exception('requeue_check_unavailable', 'local_btcrewards');
@@ -95,6 +103,8 @@ final class payout_queue_test extends \advanced_testcase {
     }
 
     /**
+     * Status of a payout queue row.
+     *
      * @param int $id
      * @return string
      */
@@ -104,6 +114,8 @@ final class payout_queue_test extends \advanced_testcase {
     }
 
     /**
+     * Number of points rows linked to a payout.
+     *
      * @param int $id
      * @return int
      */
@@ -134,8 +146,12 @@ final class payout_queue_test extends \advanced_testcase {
         $this->resetAfterTest();
         $id = $this->payout(payout_status::FAILED);
 
-        $this->assertTrue(payout_queue::transition($id, payout_status::FAILED, payout_status::PAID,
-            ['preimage' => 'p1', 'last_error' => 'note']));
+        $this->assertTrue(payout_queue::transition(
+            $id,
+            payout_status::FAILED,
+            payout_status::PAID,
+            ['preimage' => 'p1', 'last_error' => 'note']
+        ));
 
         $row = $DB->get_record('btcrewards_payout_queue', ['id' => $id]);
         $this->assertSame(payout_status::PAID, $row->status);
