@@ -122,6 +122,7 @@ $string['admin_failed_heading'] = 'Failed payouts';
 $string['admin_failed_empty'] = 'No failed payouts.';
 $string['admin_failed_col_error'] = 'Error';
 $string['admin_failed_release'] = 'Release points';
+$string['admin_failed_release_confirm'] = '<p>Payout {$a->id}: {$a->sats} sats to {$a->destination}. Payment id: {$a->txid}.</p><p><strong>Check the service wallet first.</strong> A payment reported as failed can still go through later. If you release the points and that happens, the user is paid twice.</p><p>Release the points only if the wallet shows this payment did not go out.</p>';
 $string['admin_failed_released'] = 'Points released — the user can claim again.';
 $string['admin_recent_col_attempts'] = 'Attempts';
 $string['admin_browse_heading'] = 'All payouts';

@@ -117,6 +117,26 @@ if ($action !== '' && confirm_sesskey()) {
     }
 }
 
+// --- Releasing the points of a failed payout needs a second, explicit step. ---
+if ($action === 'confirmrelease' && confirm_sesskey()) {
+    $row = $DB->get_record('btcrewards_payout_queue',
+        ['id' => required_param('payoutid', PARAM_INT)], '*', MUST_EXIST);
+    echo $OUTPUT->header();
+    echo $OUTPUT->confirm(
+        get_string('admin_failed_release_confirm', 'local_btcrewards', (object) [
+            'id'          => (int) $row->id,
+            'sats'        => number_format((int) $row->sats),
+            'destination' => s($row->destination),
+            'txid'        => s((string) ($row->txid ?? '')) ?: '—',
+        ]),
+        new single_button(new moodle_url($pageurl, ['action' => 'release', 'payoutid' => $row->id]),
+            get_string('admin_failed_release', 'local_btcrewards')),
+        $pageurl
+    );
+    echo $OUTPUT->footer();
+    exit;
+}
+
 $fundinvoice = $SESSION->local_btcrewards_fundinvoice ?? null;
 unset($SESSION->local_btcrewards_fundinvoice);
 
@@ -273,7 +293,7 @@ if (empty($failed)) {
     foreach ($failed as $row) {
         $usd  = '$' . number_format(((int) $row->usd_cents) / 100, 2);
         $sats = number_format((int) $row->sats);
-        $release = $button_form($pageurl, 'release', (int) $row->id,
+        $release = $button_form($pageurl, 'confirmrelease', (int) $row->id,
             get_string('admin_failed_release', 'local_btcrewards'), 'btn-outline-primary');
         $table->data[] = [
             $user_cell($row),

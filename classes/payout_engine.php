@@ -346,16 +346,16 @@ class payout_engine {
             if (!$row) {
                 continue;
             }
-            if ((int) $row->attempts >= $maxattempts) {
-                payout_queue::transition($row->id, payout_status::PENDING, payout_status::FAILED);
-                continue;
-            }
             $this->submit($row, $client, $maxattempts);
         }
     }
 
     /**
      * Submit one pending payout and record the outcome.
+     *
+     * A payout becomes FAILED only when the service says so. An admin can then
+     * return its points, so failing one whose outcome is unknown could pay the
+     * student twice.
      */
     private function submit(\stdClass $row, payment_client $client, int $maxattempts): void {
         $attempts = (int) $row->attempts + 1;
@@ -367,11 +367,9 @@ class payout_engine {
                 payment_client::payout_key((int) $row->id)
             );
             if (!empty($result['transient'])) {
-                // The service never handled this payout (unreachable, timed
-                // out, busy or at its daily cap). Retry the same key next run
-                // without spending an attempt: giving up here could fail a
-                // payout whose payment actually went out, and the student's
-                // new claim would then pay a second time.
+                // The answer doesn't tell whether the payout was paid (see
+                // payment_client::pay). Retry the same key next run without
+                // spending an attempt.
                 $status = payout_status::PENDING;
                 $fields['last_error'] = (string) $result['error'];
             } else {
@@ -388,11 +386,11 @@ class payout_engine {
         } catch (\Throwable $e) {
             // pay() doesn't throw under normal HTTP/timeout conditions, so
             // hitting this means an unexpected error inside the client or
-            // status mapping. Burn an attempt and keep moving.
+            // status mapping. The request may have gone out: the outcome is
+            // unknown, as above.
             debugging('payout submit error: ' . $e->getMessage(), DEBUG_DEVELOPER);
-            $fields['attempts'] = $attempts;
             $fields['last_error'] = 'exception: ' . $e->getMessage();
-            $status = $attempts >= $maxattempts ? payout_status::FAILED : payout_status::PENDING;
+            $status = payout_status::PENDING;
         }
 
         if (!payout_queue::transition($row->id, payout_status::PENDING, $status, $fields)
@@ -427,7 +425,7 @@ class payout_engine {
             $servicestatus === payment_client::STATUS_ACCEPTED) {
             return payout_status::ACCEPTED;
         }
-        // Unrecognised status — same as a transient failure.
-        return $attempts >= $maxattempts ? payout_status::FAILED : payout_status::PENDING;
+        // Unrecognised status: the outcome is unknown, ask again.
+        return payout_status::PENDING;
     }
 }
