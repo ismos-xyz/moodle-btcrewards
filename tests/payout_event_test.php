@@ -25,6 +25,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * @package    local_btcrewards
  * @copyright  2026 local_btcrewards contributors
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \local_btcrewards\payout_event
  */
 #[CoversClass(payout_event::class)]
 final class payout_event_test extends \advanced_testcase {

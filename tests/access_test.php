@@ -24,6 +24,7 @@ use PHPUnit\Framework\Attributes\CoversFunction;
  * @package    local_btcrewards
  * @copyright  2026 local_btcrewards contributors
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     ::local_btcrewards_render_navbar_output
  */
 #[CoversFunction('local_btcrewards_render_navbar_output')]
 final class access_test extends \advanced_testcase {

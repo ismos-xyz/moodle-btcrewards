@@ -27,6 +27,7 @@ use core_privacy\local\request\writer;
  * @package local_btcrewards
  * @copyright 2026 local_btcrewards contributors
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \local_btcrewards\privacy\provider
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(provider::class)]
 final class provider_test extends \core_privacy\tests\provider_testcase {
