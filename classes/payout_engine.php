@@ -252,19 +252,40 @@ class payout_engine {
      * stays in the queue as an audit record, but its btcrewards_payout_items
      * links are dropped, returning those points to the user's unclaimed balance.
      *
-     * @throws \moodle_exception When the row isn't in failed state, or doesn't exist.
+     * A payout reported failed can still be paid later, and then the points
+     * would be paid twice. So the payment service must first confirm it can no
+     * longer be paid. When the service can't tell, an admin who checked the
+     * wallet can release it anyway with $byhand, which is noted on the row.
+     *
+     * @param int  $payoutid
+     * @param bool $byhand Release although the service can't confirm it.
+     * @param payment_client|null $client Defaults to a client for the configured service.
+     * @throws \moodle_exception When the row isn't failed or doesn't exist, or the service doesn't allow it.
      */
-    public function requeue_failed(int $payoutid): void {
-        global $DB;
+    public function requeue_failed(int $payoutid, bool $byhand = false, ?payment_client $client = null): void {
+        global $DB, $USER;
 
         $row = $DB->get_record('btcrewards_payout_queue', ['id' => $payoutid], '*', MUST_EXIST);
         if ($row->status !== payout_status::FAILED) {
             throw new \moodle_exception('requeue_not_failed', 'local_btcrewards');
         }
+        $check = ($client ?? new payment_client())->release_check($payoutid);
+        $fields = [];
+        if (!$check['releasable']) {
+            if ($check['releasable_at'] !== null) {
+                throw new \moodle_exception('requeue_wait', 'local_btcrewards', '', userdate($check['releasable_at']));
+            }
+            if (!$byhand || !$check['check_by_hand']) {
+                throw new \moodle_exception('requeue_refused', 'local_btcrewards', '', $check['reason']);
+            }
+            $fields['last_error'] = trim(($row->last_error ?? '') . "\nPoints released by hand by user {$USER->id} on "
+                . userdate(time(), '%Y-%m-%d %H:%M %Z', 99, false)
+                . ". The payment service could not confirm the payment did not go out: {$check['reason']}");
+        }
         // Change the status first: the points return only if this call made the change.
         $transaction = $DB->start_delegated_transaction();
         try {
-            if (!payout_queue::transition($payoutid, payout_status::FAILED, payout_status::REQUEUED)) {
+            if (!payout_queue::transition($payoutid, payout_status::FAILED, payout_status::REQUEUED, $fields)) {
                 throw new \moodle_exception('requeue_not_failed', 'local_btcrewards');
             }
             $DB->delete_records('btcrewards_payout_items', ['payoutid' => $payoutid]);

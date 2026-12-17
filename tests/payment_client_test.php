@@ -173,6 +173,36 @@ final class payment_client_test extends \advanced_testcase {
         $this->assertTrue($result['retryable']);
     }
 
+    public function test_release_check_asks_about_the_payout_key(): void {
+        $this->resetAfterTest();
+        $client = $this->recording_client([200, json_encode(
+            ['payout_id' => 'x', 'releasable' => false, 'reason' => 'it can still settle', 'releasable_at' => 1800000000])]);
+
+        $answer = $client->release_check(42);
+
+        $this->assertSame(['releasable' => false, 'reason' => 'it can still settle', 'releasable_at' => 1800000000,
+            'check_by_hand' => false], $answer);
+        $this->assertSame(['GET', '/payouts/release?payout_id=' . rawurlencode(payment_client::payout_key(42)), null],
+            $client->requests[0]);
+    }
+
+    public function test_release_check_without_a_clear_answer_throws(): void {
+        $this->resetAfterTest();
+        $answers = [
+            [0, ''], [404, '{"detail": "Not Found"}'], [503, '{"detail": "payment lookup unavailable"}'],
+            [302, ''], [200, ''], [200, '{}'], [200, '{"releasable": "yes", "reason": ""}'],
+            [200, '{"releasable": true}'], [200, '{"releasable": true, "reason": "x", "releasable_at": "soon"}'],
+        ];
+        foreach ($answers as [$code, $body]) {
+            try {
+                $this->recording_client([$code, $body])->release_check(1);
+                $this->fail("HTTP $code $body must not count as an answer.");
+            } catch (\moodle_exception $e) {
+                $this->assertSame('requeue_check_unavailable', $e->errorcode, "HTTP $code $body");
+            }
+        }
+    }
+
     public function test_service_with_an_untrusted_certificate_is_refused(): void {
         $this->resetAfterTest();
         // A service on the configured host name, but with a certificate no CA vouches for.
