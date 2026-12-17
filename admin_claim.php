@@ -85,7 +85,7 @@ if ($action !== '' && confirm_sesskey()) {
     if ($action === 'release') {
         $payoutid = required_param('payoutid', PARAM_INT);
         try {
-            $engine->requeue_failed($payoutid);
+            $engine->requeue_failed($payoutid, optional_param('byhand', false, PARAM_BOOL));
             redirect($pageurl, get_string('admin_failed_released', 'local_btcrewards'),
                 null, \core\output\notification::NOTIFY_SUCCESS);
         } catch (\moodle_exception $e) {
@@ -117,22 +117,48 @@ if ($action !== '' && confirm_sesskey()) {
     }
 }
 
-// --- Releasing the points of a failed payout needs a second, explicit step. ---
+// --- Releasing the points of a failed payout: ask the payment service first. ---
 if ($action === 'confirmrelease' && confirm_sesskey()) {
     $row = $DB->get_record('btcrewards_payout_queue',
         ['id' => required_param('payoutid', PARAM_INT)], '*', MUST_EXIST);
+    $back = new single_button($pageurl, get_string('back'), 'get');
+    $details = (object) [
+        'id'          => (int) $row->id,
+        'sats'        => number_format((int) $row->sats),
+        'destination' => s($row->destination),
+        'txid'        => s((string) ($row->txid ?? '')) ?: '—',
+    ];
+    $release = function (bool $byhand, string $label) use ($pageurl, $row): single_button {
+        return new single_button(new moodle_url($pageurl,
+            ['action' => 'release', 'payoutid' => $row->id, 'byhand' => (int) $byhand]), $label);
+    };
     echo $OUTPUT->header();
-    echo $OUTPUT->confirm(
-        get_string('admin_failed_release_confirm', 'local_btcrewards', (object) [
-            'id'          => (int) $row->id,
-            'sats'        => number_format((int) $row->sats),
-            'destination' => s($row->destination),
-            'txid'        => s((string) ($row->txid ?? '')) ?: '—',
-        ]),
-        new single_button(new moodle_url($pageurl, ['action' => 'release', 'payoutid' => $row->id]),
-            get_string('admin_failed_release', 'local_btcrewards')),
-        $pageurl
-    );
+    try {
+        if ($row->status !== \local_btcrewards\payout_status::FAILED) {
+            throw new moodle_exception('requeue_not_failed', 'local_btcrewards');
+        }
+        $check = (new \local_btcrewards\payment_client())->release_check((int) $row->id);
+        if ($check['releasable']) {
+            echo $OUTPUT->confirm(get_string('admin_failed_release_ok', 'local_btcrewards', $details),
+                $release(false, get_string('admin_failed_release', 'local_btcrewards')), $pageurl);
+        } else if ($check['releasable_at'] !== null) {
+            echo $OUTPUT->notification(get_string('requeue_wait', 'local_btcrewards',
+                userdate($check['releasable_at'])), \core\output\notification::NOTIFY_INFO);
+            echo $OUTPUT->render($back);
+        } else if ($check['check_by_hand']) {
+            echo $OUTPUT->confirm(
+                get_string('admin_failed_release_byhand', 'local_btcrewards', s($check['reason'])) .
+                    get_string('admin_failed_release_confirm', 'local_btcrewards', $details),
+                $release(true, get_string('admin_failed_release_anyway', 'local_btcrewards')), $pageurl);
+        } else {
+            echo $OUTPUT->notification(get_string('requeue_refused', 'local_btcrewards', s($check['reason'])),
+                \core\output\notification::NOTIFY_WARNING);
+            echo $OUTPUT->render($back);
+        }
+    } catch (\moodle_exception $e) {
+        echo $OUTPUT->notification($e->getMessage(), \core\output\notification::NOTIFY_ERROR);
+        echo $OUTPUT->render($back);
+    }
     echo $OUTPUT->footer();
     exit;
 }

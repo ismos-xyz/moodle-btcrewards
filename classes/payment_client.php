@@ -149,6 +149,34 @@ class payment_client {
     }
 
     /**
+     * Ask the service whether a failed payout's points can be returned to the
+     * student: only once its payment can no longer arrive.
+     *
+     * @param int $payoutid btcrewards_payout_queue.id
+     * @return array{releasable: bool, reason: string, releasable_at: ?int, check_by_hand: bool}
+     *         releasable_at: when to ask again, if only waiting is needed.
+     *         check_by_hand: the service can't tell; a person checking the wallet must decide.
+     * @throws \moodle_exception If the service can't answer.
+     */
+    public function release_check(int $payoutid): array {
+        // The service may ask the receiver about each invoice, 20 s at most each.
+        [$code, $raw] = $this->request('GET',
+            '/payouts/release?payout_id=' . rawurlencode(self::payout_key($payoutid)), null, 45000);
+        $body = json_decode($raw, true);
+        $at = $body['releasable_at'] ?? null;
+        if ($code !== 200 || !is_array($body) || !is_bool($body['releasable'] ?? null)
+                || !is_string($body['reason'] ?? null) || !(is_int($at) || $at === null)) {
+            throw new \moodle_exception('requeue_check_unavailable', 'local_btcrewards', '', "HTTP $code");
+        }
+        return [
+            'releasable'    => $body['releasable'],
+            'reason'        => $body['reason'],
+            'releasable_at' => $at,
+            'check_by_hand' => ($body['check_by_hand'] ?? false) === true,
+        ];
+    }
+
+    /**
      * Fetch the current BTC/USD rate in cents per BTC from the payment service.
      *
      * @return int
