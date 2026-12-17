@@ -37,12 +37,12 @@ final class payout_event_test extends \advanced_testcase {
     private function payout(string $status): \stdClass {
         global $DB;
         $user = $this->getDataGenerator()->create_user();
-        $id = $DB->insert_record('btcrewards_payout_queue', (object) [
+        $id = $DB->insert_record('local_btcrewards_payout_queue', (object) [
             'userid' => $user->id, 'usd_cents' => 100, 'btc_usd_rate' => 6000000, 'sats' => 1667,
             'destination' => 'student@pay.ismos.xyz', 'dest_type' => 'ln_address', 'status' => $status,
             'txid' => 'tx-1', 'attempts' => 1, 'timecreated' => time(), 'timemodified' => time(),
         ]);
-        return $DB->get_record('btcrewards_payout_queue', ['id' => $id]);
+        return $DB->get_record('local_btcrewards_payout_queue', ['id' => $id]);
     }
 
     /**
@@ -53,7 +53,7 @@ final class payout_event_test extends \advanced_testcase {
      */
     private function reload(\stdClass $row): \stdClass {
         global $DB;
-        return $DB->get_record('btcrewards_payout_queue', ['id' => $row->id]);
+        return $DB->get_record('local_btcrewards_payout_queue', ['id' => $row->id]);
     }
 
     /**

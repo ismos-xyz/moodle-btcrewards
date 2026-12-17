@@ -69,12 +69,12 @@ if (data_submitted() && confirm_sesskey()) {
 }
 
 // Fetch all point rows and mark which ones have been claimed.
-$allpoints = $DB->get_records('btcrewards_points', ['userid' => $userid], 'timecreated DESC');
+$allpoints = $DB->get_records('local_btcrewards_points', ['userid' => $userid], 'timecreated DESC');
 $claimedids = [];
 if ($allpoints) {
     $pids = array_keys($allpoints);
     [$insql, $params] = $DB->get_in_or_equal($pids);
-    $claimed = $DB->get_fieldset_select('btcrewards_payout_items', 'pointsid', "pointsid $insql", $params);
+    $claimed = $DB->get_fieldset_select('local_btcrewards_payout_items', 'pointsid', "pointsid $insql", $params);
     $claimedids = array_flip($claimed);
 }
 $coursemap = [];
@@ -97,14 +97,14 @@ if ($courseids) {
 }
 
 // Fetch payout queue and their consumed point items.
-$queue = $DB->get_records('btcrewards_payout_queue', ['userid' => $userid], 'timecreated DESC', '*', 0, 50);
+$queue = $DB->get_records('local_btcrewards_payout_queue', ['userid' => $userid], 'timecreated DESC', '*', 0, 50);
 $payoutdetails = [];
 if ($queue) {
     $payoutids = array_keys($queue);
     [$insql, $params] = $DB->get_in_or_equal($payoutids);
     $sql = "SELECT pi.id, pi.payoutid, p.points, p.component, p.courseid, p.timecreated
-              FROM {btcrewards_payout_items} pi
-              JOIN {btcrewards_points} p ON p.id = pi.pointsid
+              FROM {local_btcrewards_payout_items} pi
+              JOIN {local_btcrewards_points} p ON p.id = pi.pointsid
              WHERE pi.payoutid $insql
           ORDER BY p.timecreated ASC";
     $items = $DB->get_records_sql($sql, $params);

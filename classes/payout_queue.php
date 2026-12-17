@@ -25,7 +25,7 @@
 namespace local_btcrewards;
 
 /**
- * Compare-and-set status transitions for btcrewards_payout_queue rows.
+ * Compare-and-set status transitions for local_btcrewards_payout_queue rows.
  *
  * Admin actions (release, approve, reject) and payout service webhooks can act
  * on the same row at the same moment. Writing back a whole row read earlier
@@ -60,10 +60,10 @@ final class payout_queue {
         // without changing it locks it until the commit, so of several requests
         // making the same change only the first still reads $from.
         $transaction = $DB->start_delegated_transaction();
-        $DB->execute('UPDATE {btcrewards_payout_queue} SET status = status WHERE id = :id', ['id' => $payoutid]);
-        $applied = $DB->get_field('btcrewards_payout_queue', 'status', ['id' => $payoutid]) === $from;
+        $DB->execute('UPDATE {local_btcrewards_payout_queue} SET status = status WHERE id = :id', ['id' => $payoutid]);
+        $applied = $DB->get_field('local_btcrewards_payout_queue', 'status', ['id' => $payoutid]) === $from;
         if ($applied) {
-            $DB->execute('UPDATE {btcrewards_payout_queue} SET ' . implode(', ', $sets) .
+            $DB->execute('UPDATE {local_btcrewards_payout_queue} SET ' . implode(', ', $sets) .
                 ' WHERE id = :id AND status = :from', $params);
         }
         $transaction->allow_commit();

@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Plugin-side status vocabulary for btcrewards_payout_queue rows.
+ * Plugin-side status vocabulary for local_btcrewards_payout_queue rows.
  *
  * @package    local_btcrewards
  * @copyright  2026 local_btcrewards contributors

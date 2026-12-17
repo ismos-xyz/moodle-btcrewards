@@ -44,7 +44,7 @@ class course_config {
      */
     public static function get(int $courseid) {
         global $DB;
-        return $DB->get_record('btcrewards_course_config', ['courseid' => $courseid]);
+        return $DB->get_record('local_btcrewards_course_config', ['courseid' => $courseid]);
     }
 
     /**
@@ -122,9 +122,9 @@ class course_config {
 
         if ($existing) {
             $data->id = $existing->id;
-            $DB->update_record('btcrewards_course_config', $data);
+            $DB->update_record('local_btcrewards_course_config', $data);
             return;
         }
-        $DB->insert_record('btcrewards_course_config', $data);
+        $DB->insert_record('local_btcrewards_course_config', $data);
     }
 }

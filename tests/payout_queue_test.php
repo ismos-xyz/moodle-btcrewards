@@ -37,12 +37,12 @@ final class payout_queue_test extends \advanced_testcase {
     private function payout(string $status): int {
         global $DB;
         $user = $this->getDataGenerator()->create_user();
-        $id = (int) $DB->insert_record('btcrewards_payout_queue', (object) [
+        $id = (int) $DB->insert_record('local_btcrewards_payout_queue', (object) [
             'userid' => $user->id, 'usd_cents' => 100, 'btc_usd_rate' => 6000000, 'sats' => 1667,
             'destination' => 'student@pay.ismos.xyz', 'dest_type' => 'ln_address', 'status' => $status,
             'txid' => 'tx-' . $status, 'attempts' => 1, 'timecreated' => time(), 'timemodified' => time(),
         ]);
-        $DB->insert_record('btcrewards_payout_items', (object) ['payoutid' => $id, 'pointsid' => $id * 100]);
+        $DB->insert_record('local_btcrewards_payout_items', (object) ['payoutid' => $id, 'pointsid' => $id * 100]);
         return $id;
     }
 
@@ -110,7 +110,7 @@ final class payout_queue_test extends \advanced_testcase {
      */
     private function status_of(int $id): string {
         global $DB;
-        return $DB->get_field('btcrewards_payout_queue', 'status', ['id' => $id]);
+        return $DB->get_field('local_btcrewards_payout_queue', 'status', ['id' => $id]);
     }
 
     /**
@@ -121,7 +121,7 @@ final class payout_queue_test extends \advanced_testcase {
      */
     private function items(int $id): int {
         global $DB;
-        return $DB->count_records('btcrewards_payout_items', ['payoutid' => $id]);
+        return $DB->count_records('local_btcrewards_payout_items', ['payoutid' => $id]);
     }
 
     /**
@@ -153,7 +153,7 @@ final class payout_queue_test extends \advanced_testcase {
             ['preimage' => 'p1', 'last_error' => 'note']
         ));
 
-        $row = $DB->get_record('btcrewards_payout_queue', ['id' => $id]);
+        $row = $DB->get_record('local_btcrewards_payout_queue', ['id' => $id]);
         $this->assertSame(payout_status::PAID, $row->status);
         $this->assertSame('p1', $row->preimage);
         $this->assertSame('note', $row->last_error);
@@ -228,7 +228,7 @@ final class payout_queue_test extends \advanced_testcase {
         $this->resetAfterTest();
         $this->setAdminUser();
         $id = $this->payout(payout_status::FAILED);
-        $DB->set_field('btcrewards_payout_queue', 'last_error', 'no route', ['id' => $id]);
+        $DB->set_field('local_btcrewards_payout_queue', 'last_error', 'no route', ['id' => $id]);
         $unknown = ['releasable' => false, 'reason' => 'its invoice is not on record', 'check_by_hand' => true] + self::RELEASABLE;
 
         $this->assertSame('requeue_refused', $this->release($id, $unknown));
@@ -236,7 +236,7 @@ final class payout_queue_test extends \advanced_testcase {
 
         $this->assertSame(payout_status::REQUEUED, $this->status_of($id));
         $this->assertSame(0, $this->items($id));
-        $note = $DB->get_field('btcrewards_payout_queue', 'last_error', ['id' => $id]);
+        $note = $DB->get_field('local_btcrewards_payout_queue', 'last_error', ['id' => $id]);
         $this->assertStringStartsWith("no route\nPoints released by hand by user " . get_admin()->id, $note);
         $this->assertStringEndsWith('its invoice is not on record', $note);
     }

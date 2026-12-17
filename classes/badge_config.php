@@ -34,7 +34,7 @@ class badge_config extends item_config {
      * @return string
      */
     protected static function table(): string {
-        return 'btcrewards_badge_config';
+        return 'local_btcrewards_badge_config';
     }
 
     /**
@@ -58,7 +58,7 @@ class badge_config extends item_config {
         return $DB->get_records_sql(
             "SELECT b.id, b.name, bc.points
                FROM {badge} b
-          LEFT JOIN {btcrewards_badge_config} bc ON bc.badgeid = b.id
+          LEFT JOIN {local_btcrewards_badge_config} bc ON bc.badgeid = b.id
               WHERE b.courseid = ? AND b.type = 2
            ORDER BY b.name",
             [$courseid]

@@ -69,7 +69,7 @@ class payout_engine {
         }
 
         try {
-            $DB->insert_record('btcrewards_points', (object) [
+            $DB->insert_record('local_btcrewards_points', (object) [
                 'userid'      => $userid,
                 'courseid'    => $courseid,
                 'points'      => $points,
@@ -147,7 +147,7 @@ class payout_engine {
             : $this->initial_status_for_points($pointids);
 
         // Second line of defence behind the lock: the unique index on
-        // btcrewards_payout_items.pointsid rejects points already linked to a
+        // local_btcrewards_payout_items.pointsid rejects points already linked to a
         // payout, and the transaction rolls this claim's queue row back too,
         // leaving no orphan to be paid.
         $transaction = $DB->start_delegated_transaction();
@@ -179,7 +179,7 @@ class payout_engine {
         global $DB;
         [$sql, $params] = $DB->get_in_or_equal($pointids);
         $courseids = $DB->get_fieldset_sql(
-            "SELECT DISTINCT courseid FROM {btcrewards_points} WHERE id $sql",
+            "SELECT DISTINCT courseid FROM {local_btcrewards_points} WHERE id $sql",
             $params
         );
         foreach ($courseids as $cid) {
@@ -289,7 +289,7 @@ class payout_engine {
     ): int {
         global $DB;
         $now = time();
-        $payoutid = $DB->insert_record('btcrewards_payout_queue', (object) [
+        $payoutid = $DB->insert_record('local_btcrewards_payout_queue', (object) [
             'userid'       => $userid,
             'usd_cents'    => $usdcents,
             'btc_usd_rate' => $ratecents,
@@ -304,7 +304,7 @@ class payout_engine {
             'timemodified' => $now,
         ]);
         foreach ($pointids as $pid) {
-            $DB->insert_record('btcrewards_payout_items', (object) [
+            $DB->insert_record('local_btcrewards_payout_items', (object) [
                 'payoutid' => $payoutid,
                 'pointsid' => $pid,
             ]);
@@ -316,7 +316,7 @@ class payout_engine {
      * Free the points consumed by a failed payout so they can be claimed again.
      *
      * Admin-only — callers are responsible for authorization. The failed row
-     * stays in the queue as an audit record, but its btcrewards_payout_items
+     * stays in the queue as an audit record, but its local_btcrewards_payout_items
      * links are dropped, returning those points to the user's unclaimed balance.
      *
      * A payout reported failed can still be paid later, and then the points
@@ -332,7 +332,7 @@ class payout_engine {
     public function requeue_failed(int $payoutid, bool $byhand = false, ?payment_client $client = null): void {
         global $DB, $USER;
 
-        $row = $DB->get_record('btcrewards_payout_queue', ['id' => $payoutid], '*', MUST_EXIST);
+        $row = $DB->get_record('local_btcrewards_payout_queue', ['id' => $payoutid], '*', MUST_EXIST);
         if ($row->status !== payout_status::FAILED) {
             throw new \moodle_exception('requeue_not_failed', 'local_btcrewards');
         }
@@ -356,7 +356,7 @@ class payout_engine {
             if (!payout_queue::transition($payoutid, payout_status::FAILED, payout_status::REQUEUED, $fields)) {
                 throw new \moodle_exception('requeue_not_failed', 'local_btcrewards');
             }
-            $DB->delete_records('btcrewards_payout_items', ['payoutid' => $payoutid]);
+            $DB->delete_records('local_btcrewards_payout_items', ['payoutid' => $payoutid]);
             $transaction->allow_commit();
         } catch (\Throwable $e) {
             $transaction->rollback($e);
@@ -395,7 +395,7 @@ class payout_engine {
             if (!payout_queue::transition($payoutid, payout_status::PENDING_APPROVAL, payout_status::REQUEUED)) {
                 throw new \moodle_exception('approval_not_pending', 'local_btcrewards');
             }
-            $DB->delete_records('btcrewards_payout_items', ['payoutid' => $payoutid]);
+            $DB->delete_records('local_btcrewards_payout_items', ['payoutid' => $payoutid]);
             $transaction->allow_commit();
         } catch (\Throwable $e) {
             $transaction->rollback($e);
@@ -412,7 +412,7 @@ class payout_engine {
      */
     private function load_pending_approval(int $payoutid): \stdClass {
         global $DB;
-        $row = $DB->get_record('btcrewards_payout_queue', ['id' => $payoutid], '*', MUST_EXIST);
+        $row = $DB->get_record('local_btcrewards_payout_queue', ['id' => $payoutid], '*', MUST_EXIST);
         if ($row->status !== payout_status::PENDING_APPROVAL) {
             throw new \moodle_exception('approval_not_pending', 'local_btcrewards');
         }
@@ -438,10 +438,10 @@ class payout_engine {
         $maxattempts = (int) get_config('local_btcrewards', 'max_attempts');
         $client = $client ?? new payment_client();
 
-        $ids = $DB->get_fieldset_select('btcrewards_payout_queue', 'id', 'status = ?', [payout_status::PENDING]);
+        $ids = $DB->get_fieldset_select('local_btcrewards_payout_queue', 'id', 'status = ?', [payout_status::PENDING]);
         foreach ($ids as $id) {
             // Earlier rows can take a minute each: check this one is still pending.
-            $row = $DB->get_record('btcrewards_payout_queue', ['id' => $id, 'status' => payout_status::PENDING]);
+            $row = $DB->get_record('local_btcrewards_payout_queue', ['id' => $id, 'status' => payout_status::PENDING]);
             if (!$row) {
                 continue;
             }

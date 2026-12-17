@@ -161,7 +161,7 @@ if ($action !== '' && confirm_sesskey()) {
 // Releasing the points of a failed payout: ask the payment service first.
 if ($action === 'confirmrelease' && confirm_sesskey()) {
     $row = $DB->get_record(
-        'btcrewards_payout_queue',
+        'local_btcrewards_payout_queue',
         ['id' => required_param('payoutid', PARAM_INT)],
         '*',
         MUST_EXIST

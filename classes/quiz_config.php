@@ -34,7 +34,7 @@ class quiz_config extends item_config {
      * @return string
      */
     protected static function table(): string {
-        return 'btcrewards_quiz_config';
+        return 'local_btcrewards_quiz_config';
     }
 
     /**
@@ -58,7 +58,7 @@ class quiz_config extends item_config {
         return $DB->get_records_sql(
             "SELECT gi.id, gi.itemname, gi.itemmodule, gi.iteminstance, qc.points
                FROM {grade_items} gi
-          LEFT JOIN {btcrewards_quiz_config} qc ON qc.gradeitemid = gi.id
+          LEFT JOIN {local_btcrewards_quiz_config} qc ON qc.gradeitemid = gi.id
               WHERE gi.courseid = ? AND gi.itemtype = 'mod'
            ORDER BY gi.sortorder, gi.itemname",
             [$courseid]

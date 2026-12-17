@@ -41,9 +41,9 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $emptyuser = $this->getDataGenerator()->create_user();
         $this->create_history($pointsuser->id);
         $this->create_history($payoutuser->id);
-        $DB->delete_records('btcrewards_payout_items');
-        $DB->delete_records('btcrewards_payout_queue', ['userid' => $pointsuser->id]);
-        $DB->delete_records('btcrewards_points', ['userid' => $payoutuser->id]);
+        $DB->delete_records('local_btcrewards_payout_items');
+        $DB->delete_records('local_btcrewards_payout_queue', ['userid' => $pointsuser->id]);
+        $DB->delete_records('local_btcrewards_points', ['userid' => $payoutuser->id]);
 
         foreach ([$pointsuser, $payoutuser] as $user) {
             $context = \context_user::instance($user->id);
@@ -100,23 +100,23 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
             $context = \context_user::instance($user->id);
             if ($method === 'user') {
                 provider::delete_data_for_user(new approved_contextlist($user, 'local_btcrewards', []));
-                $this->assertTrue($DB->record_exists('btcrewards_points', ['id' => $pointsid]));
+                $this->assertTrue($DB->record_exists('local_btcrewards_points', ['id' => $pointsid]));
                 provider::delete_data_for_user(new approved_contextlist($user, 'local_btcrewards', [$context->id]));
             } else if ($method === 'users') {
                 provider::delete_data_for_users(new approved_userlist($context, 'local_btcrewards', [$other->id]));
-                $this->assertTrue($DB->record_exists('btcrewards_points', ['id' => $pointsid]));
+                $this->assertTrue($DB->record_exists('local_btcrewards_points', ['id' => $pointsid]));
                 provider::delete_data_for_users(new approved_userlist($context, 'local_btcrewards', [$user->id]));
             } else {
                 provider::delete_data_for_all_users_in_context(\context_system::instance());
-                $this->assertTrue($DB->record_exists('btcrewards_points', ['id' => $pointsid]));
+                $this->assertTrue($DB->record_exists('local_btcrewards_points', ['id' => $pointsid]));
                 provider::delete_data_for_all_users_in_context($context);
             }
-            $this->assertFalse($DB->record_exists('btcrewards_points', ['id' => $pointsid]));
-            $this->assertFalse($DB->record_exists('btcrewards_payout_queue', ['id' => $payoutid]));
-            $this->assertFalse($DB->record_exists('btcrewards_payout_items', ['pointsid' => $pointsid]));
-            $this->assertTrue($DB->record_exists('btcrewards_points', ['id' => $otherpointsid]));
-            $this->assertTrue($DB->record_exists('btcrewards_payout_queue', ['id' => $otherpayoutid]));
-            $this->assertTrue($DB->record_exists('btcrewards_payout_items', ['pointsid' => $otherpointsid]));
+            $this->assertFalse($DB->record_exists('local_btcrewards_points', ['id' => $pointsid]));
+            $this->assertFalse($DB->record_exists('local_btcrewards_payout_queue', ['id' => $payoutid]));
+            $this->assertFalse($DB->record_exists('local_btcrewards_payout_items', ['pointsid' => $pointsid]));
+            $this->assertTrue($DB->record_exists('local_btcrewards_points', ['id' => $otherpointsid]));
+            $this->assertTrue($DB->record_exists('local_btcrewards_payout_queue', ['id' => $otherpayoutid]));
+            $this->assertTrue($DB->record_exists('local_btcrewards_payout_items', ['pointsid' => $otherpointsid]));
         }
     }
 
@@ -127,17 +127,17 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
      */
     private function create_history(int $userid): array {
         global $DB;
-        $pointsid = $DB->insert_record('btcrewards_points', (object)[
+        $pointsid = $DB->insert_record('local_btcrewards_points', (object)[
             'userid' => $userid, 'courseid' => 0, 'points' => 500,
             'component' => 'legacy', 'itemid' => 1, 'timecreated' => 1700000000,
         ]);
-        $payoutid = $DB->insert_record('btcrewards_payout_queue', (object)[
+        $payoutid = $DB->insert_record('local_btcrewards_payout_queue', (object)[
             'userid' => $userid, 'usd_cents' => 500, 'btc_usd_rate' => 6000000, 'sats' => 8333,
             'destination' => 'student@example.com', 'dest_type' => 'ln_address', 'status' => 'failed',
             'txid' => 'transaction-reference', 'preimage' => 'payment-proof', 'attempts' => 2,
             'timecreated' => 1700000000, 'timemodified' => 1700000001, 'last_error' => 'Payment service error',
         ]);
-        $DB->insert_record('btcrewards_payout_items', (object)['payoutid' => $payoutid, 'pointsid' => $pointsid]);
+        $DB->insert_record('local_btcrewards_payout_items', (object)['payoutid' => $payoutid, 'pointsid' => $pointsid]);
         return [$pointsid, $payoutid];
     }
 }

@@ -64,7 +64,7 @@ class payment_client {
      * The service's idempotency key for a payout queue row: unique per Moodle
      * site, so two sites sharing one service can't collide.
      *
-     * @param int $payoutid btcrewards_payout_queue.id
+     * @param int $payoutid local_btcrewards_payout_queue.id
      * @return string
      */
     public static function payout_key(int $payoutid): string {
@@ -155,7 +155,7 @@ class payment_client {
      * Ask the service whether a failed payout's points can be returned to the
      * student: only once its payment can no longer arrive.
      *
-     * @param int $payoutid btcrewards_payout_queue.id
+     * @param int $payoutid local_btcrewards_payout_queue.id
      * @return array{releasable: bool, reason: string, releasable_at: ?int, check_by_hand: bool}
      *         releasable_at: when to ask again, if only waiting is needed.
      *         check_by_hand: the service can't tell; a person checking the wallet must decide.

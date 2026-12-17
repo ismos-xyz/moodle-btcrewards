@@ -35,7 +35,7 @@ class payout_finder {
         global $DB;
         $sql = "SELECT q.id, q.userid, q.usd_cents, q.sats, q.destination, q.timecreated,
                        u.firstname, u.lastname, u.email
-                  FROM {btcrewards_payout_queue} q
+                  FROM {local_btcrewards_payout_queue} q
                   JOIN {user} u ON u.id = q.userid
                  WHERE q.status = ?
               ORDER BY q.timecreated";
@@ -49,7 +49,7 @@ class payout_finder {
         global $DB;
         $sql = "SELECT q.id, q.userid, q.usd_cents, q.sats, q.destination, q.last_error, q.timemodified,
                        u.firstname, u.lastname, u.email
-                  FROM {btcrewards_payout_queue} q
+                  FROM {local_btcrewards_payout_queue} q
                   JOIN {user} u ON u.id = q.userid
                  WHERE q.status = ?
               ORDER BY q.timemodified DESC";
@@ -70,7 +70,7 @@ class payout_finder {
         $sql = "SELECT q.id, q.userid, q.status, q.usd_cents, q.sats, q.destination,
                        q.txid, q.attempts, q.last_error, q.timecreated, q.timemodified,
                        u.firstname, u.lastname, u.email
-                  FROM {btcrewards_payout_queue} q
+                  FROM {local_btcrewards_payout_queue} q
                   JOIN {user} u ON u.id = q.userid
                  WHERE $where
               ORDER BY q.id DESC";
@@ -87,7 +87,7 @@ class payout_finder {
         global $DB;
         [$where, $params] = self::build_search_where($filters);
         return (int) $DB->count_records_sql(
-            "SELECT COUNT(*) FROM {btcrewards_payout_queue} q JOIN {user} u ON u.id = q.userid WHERE $where",
+            "SELECT COUNT(*) FROM {local_btcrewards_payout_queue} q JOIN {user} u ON u.id = q.userid WHERE $where",
             $params
         );
     }
@@ -147,8 +147,8 @@ class payout_finder {
     public static function users_above_threshold(int $centsperpoint, int $minpayoutcents): array {
         global $DB;
         $sql = "SELECT p.userid, SUM(p.points) AS pts, u.firstname, u.lastname, u.email
-                  FROM {btcrewards_points} p
-             LEFT JOIN {btcrewards_payout_items} pi ON pi.pointsid = p.id
+                  FROM {local_btcrewards_points} p
+             LEFT JOIN {local_btcrewards_payout_items} pi ON pi.pointsid = p.id
                   JOIN {user} u ON u.id = p.userid
                  WHERE pi.id IS NULL
               GROUP BY p.userid, u.firstname, u.lastname, u.email

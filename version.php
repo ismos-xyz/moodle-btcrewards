@@ -25,8 +25,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_btcrewards';
-$plugin->version   = 2026121700;
+$plugin->version   = 2026121701;
 $plugin->requires  = 2024100700; // Moodle 4.5.
 $plugin->supported = [405, 503];
 $plugin->maturity  = MATURITY_ALPHA;
-$plugin->release   = '0.1.11';
+$plugin->release   = '0.1.12';

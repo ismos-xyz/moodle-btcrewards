@@ -48,7 +48,7 @@ final class payout_event {
         // A transition fails only if an admin action changed the row in between:
         // read it again and decide on its new status.
         for ($try = 0; $try < 3; $try++) {
-            $row = $DB->get_record('btcrewards_payout_queue', ['txid' => $txid]);
+            $row = $DB->get_record('local_btcrewards_payout_queue', ['txid' => $txid]);
             if (!$row) {
                 // The event may arrive before our /pay response is persisted. Answer 404
                 // so the service retries with backoff; on a later attempt the row exists.

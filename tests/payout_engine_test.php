@@ -75,7 +75,7 @@ final class payout_engine_test extends \advanced_testcase {
     private function pending_payout(int $attempts = 0): int {
         global $DB;
         $user = $this->getDataGenerator()->create_user();
-        return (int) $DB->insert_record('btcrewards_payout_queue', (object) [
+        return (int) $DB->insert_record('local_btcrewards_payout_queue', (object) [
             'userid' => $user->id, 'usd_cents' => 100, 'btc_usd_rate' => 6000000, 'sats' => 1667,
             'destination' => 'student@pay.ismos.xyz', 'dest_type' => '', 'status' => payout_status::PENDING,
             'attempts' => $attempts, 'timecreated' => time(), 'timemodified' => time(),
@@ -106,7 +106,7 @@ final class payout_engine_test extends \advanced_testcase {
 
         $this->assertSame(payment_client::payout_key($id), $client->calls[0][2]);
         $this->assertSame($client->calls[0][2], $client->calls[1][2]);
-        $row = $DB->get_record('btcrewards_payout_queue', ['id' => $id]);
+        $row = $DB->get_record('local_btcrewards_payout_queue', ['id' => $id]);
         $this->assertSame(payout_status::ACCEPTED, $row->status);
         $this->assertSame('tx-1', $row->txid);
         $this->assertEquals(2, $row->attempts);
@@ -125,7 +125,7 @@ final class payout_engine_test extends \advanced_testcase {
         $this->drain($client);
         $this->drain($client);
 
-        $row = $DB->get_record('btcrewards_payout_queue', ['id' => $id]);
+        $row = $DB->get_record('local_btcrewards_payout_queue', ['id' => $id]);
         $this->assertSame(payout_status::PENDING, $row->status);
         $this->assertEquals(0, $row->attempts);
         $this->assertSame('HTTP 429: cap', $row->last_error);
@@ -139,17 +139,17 @@ final class payout_engine_test extends \advanced_testcase {
         $id = $this->pending_payout(1);  // Already at the limit.
 
         $this->drain($this->scripted_client([['status' => 'queued', 'retryable' => true]]));
-        $this->assertSame(payout_status::PENDING, $DB->get_field('btcrewards_payout_queue', 'status', ['id' => $id]));
+        $this->assertSame(payout_status::PENDING, $DB->get_field('local_btcrewards_payout_queue', 'status', ['id' => $id]));
 
         $this->drain($this->client_during_pay(fn() => throw new \RuntimeException('client bug')));
         $this->assertDebuggingCalled();
-        $row = $DB->get_record('btcrewards_payout_queue', ['id' => $id]);
+        $row = $DB->get_record('local_btcrewards_payout_queue', ['id' => $id]);
         $this->assertSame(payout_status::PENDING, $row->status);
         $this->assertSame('exception: client bug', $row->last_error);
 
         // An earlier attempt had paid it after all.
         $this->drain($this->scripted_client([['status' => payment_client::STATUS_SETTLED, 'tx_id' => 'tx-1']]));
-        $this->assertSame(payout_status::PAID, $DB->get_field('btcrewards_payout_queue', 'status', ['id' => $id]));
+        $this->assertSame(payout_status::PAID, $DB->get_field('local_btcrewards_payout_queue', 'status', ['id' => $id]));
     }
 
     public function test_service_failure_fails_the_payout_after_the_last_attempt(): void {
@@ -163,7 +163,7 @@ final class payout_engine_test extends \advanced_testcase {
 
         $this->drain($client);
 
-        $row = $DB->get_record('btcrewards_payout_queue', ['id' => $id]);
+        $row = $DB->get_record('local_btcrewards_payout_queue', ['id' => $id]);
         $this->assertSame(payout_status::FAILED, $row->status);
         $this->assertSame('no route', $row->last_error);
     }
@@ -179,7 +179,7 @@ final class payout_engine_test extends \advanced_testcase {
 
         $this->drain($client);
 
-        $this->assertSame(payout_status::FAILED, $DB->get_field('btcrewards_payout_queue', 'status', ['id' => $id]));
+        $this->assertSame(payout_status::FAILED, $DB->get_field('local_btcrewards_payout_queue', 'status', ['id' => $id]));
     }
 
     /**
@@ -245,7 +245,7 @@ final class payout_engine_test extends \advanced_testcase {
 
         foreach (['settled' => payout_status::PAID, 'failed' => payout_status::FAILED] as $event => $expected) {
             $id = $this->pending_payout();
-            $DB->set_field('btcrewards_payout_queue', 'txid', 'tx-1', ['id' => $id]);
+            $DB->set_field('local_btcrewards_payout_queue', 'txid', 'tx-1', ['id' => $id]);
 
             $this->drain($this->client_during_pay(function () use ($answer, $event) {
                 payout_event::apply('tx-1', $event, 'preimage-1');
@@ -255,11 +255,11 @@ final class payout_engine_test extends \advanced_testcase {
                 $this->assertDebuggingCalled();
             }
 
-            $row = $DB->get_record('btcrewards_payout_queue', ['id' => $id]);
+            $row = $DB->get_record('local_btcrewards_payout_queue', ['id' => $id]);
             $this->assertSame($expected, $row->status);
             $this->assertSame('preimage-1', $row->preimage);
             $this->assertNull($row->last_error);
-            $DB->delete_records('btcrewards_payout_queue', ['id' => $id]);
+            $DB->delete_records('local_btcrewards_payout_queue', ['id' => $id]);
         }
     }
 
@@ -268,14 +268,14 @@ final class payout_engine_test extends \advanced_testcase {
         $this->resetAfterTest();
         set_config('max_attempts', 5, 'local_btcrewards');
         $id = $this->pending_payout();
-        $DB->set_field('btcrewards_payout_queue', 'txid', 'tx-1', ['id' => $id]);
+        $DB->set_field('local_btcrewards_payout_queue', 'txid', 'tx-1', ['id' => $id]);
 
         $this->drain($this->client_during_pay(function () {
             payout_event::apply('tx-1', 'failed');
             return ['status' => payment_client::STATUS_SETTLED, 'tx_id' => 'tx-1'];
         }));
 
-        $this->assertSame(payout_status::PAID, $DB->get_field('btcrewards_payout_queue', 'status', ['id' => $id]));
+        $this->assertSame(payout_status::PAID, $DB->get_field('local_btcrewards_payout_queue', 'status', ['id' => $id]));
     }
 
     public function test_a_payout_settled_while_an_earlier_one_was_sent_is_not_submitted(): void {
@@ -283,8 +283,8 @@ final class payout_engine_test extends \advanced_testcase {
         $this->resetAfterTest();
         set_config('max_attempts', 5, 'local_btcrewards');
         $ids = [$this->pending_payout(), $this->pending_payout()];
-        $DB->set_field('btcrewards_payout_queue', 'txid', 'tx-a', ['id' => $ids[0]]);
-        $DB->set_field('btcrewards_payout_queue', 'txid', 'tx-b', ['id' => $ids[1]]);
+        $DB->set_field('local_btcrewards_payout_queue', 'txid', 'tx-a', ['id' => $ids[0]]);
+        $DB->set_field('local_btcrewards_payout_queue', 'txid', 'tx-b', ['id' => $ids[1]]);
         $calls = 0;
 
         $this->drain($this->client_during_pay(function () use (&$calls) {
@@ -295,6 +295,6 @@ final class payout_engine_test extends \advanced_testcase {
         }));
 
         $this->assertSame(1, $calls);
-        $this->assertSame(2, $DB->count_records('btcrewards_payout_queue', ['status' => payout_status::PAID]));
+        $this->assertSame(2, $DB->count_records('local_btcrewards_payout_queue', ['status' => payout_status::PAID]));
     }
 }

@@ -48,5 +48,18 @@ function xmldb_local_btcrewards_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026061901, 'local', 'btcrewards');
     }
 
+    if ($oldversion < 2026121701) {
+        // The Moodle plugins directory requires every table to start with the plugin's full name.
+        // A table an old install never got (see ENG-842) is left for the step that creates it.
+        $tables = ['points', 'payout_items', 'payout_queue', 'course_config', 'quiz_config', 'badge_config'];
+        foreach ($tables as $name) {
+            $old = new xmldb_table('btcrewards_' . $name);
+            if ($dbman->table_exists($old) && !$dbman->table_exists('local_btcrewards_' . $name)) {
+                $dbman->rename_table($old, 'local_btcrewards_' . $name);
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026121701, 'local', 'btcrewards');
+    }
+
     return true;
 }

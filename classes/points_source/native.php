@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Native points source backed by btcrewards_points.
+ * Native points source backed by local_btcrewards_points.
  *
  * @package    local_btcrewards
  * @copyright  2026 local_btcrewards contributors
@@ -36,7 +36,7 @@ class native implements base {
      */
     public function get_points(int $userid): int {
         global $DB;
-        $sql = "SELECT COALESCE(SUM(points), 0) FROM {btcrewards_points} WHERE userid = :userid";
+        $sql = "SELECT COALESCE(SUM(points), 0) FROM {local_btcrewards_points} WHERE userid = :userid";
         return (int) $DB->get_field_sql($sql, ['userid' => $userid]);
     }
 
@@ -49,8 +49,8 @@ class native implements base {
     public function get_unclaimed_points(int $userid): int {
         global $DB;
         $sql = "SELECT COALESCE(SUM(p.points), 0)
-                  FROM {btcrewards_points} p
-             LEFT JOIN {btcrewards_payout_items} pi ON pi.pointsid = p.id
+                  FROM {local_btcrewards_points} p
+             LEFT JOIN {local_btcrewards_payout_items} pi ON pi.pointsid = p.id
                  WHERE p.userid = :userid AND pi.id IS NULL";
         return (int) $DB->get_field_sql($sql, ['userid' => $userid]);
     }
@@ -65,8 +65,8 @@ class native implements base {
     public function get_unclaimed_rows(int $userid): array {
         global $DB;
         $sql = "SELECT p.id, p.points
-                  FROM {btcrewards_points} p
-             LEFT JOIN {btcrewards_payout_items} pi ON pi.pointsid = p.id
+                  FROM {local_btcrewards_points} p
+             LEFT JOIN {local_btcrewards_payout_items} pi ON pi.pointsid = p.id
                  WHERE p.userid = :userid AND pi.id IS NULL";
         return array_map('intval', $DB->get_records_sql_menu($sql, ['userid' => $userid]));
     }
