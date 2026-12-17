@@ -103,6 +103,14 @@ final class payout_queue_test extends \advanced_testcase {
         $this->assertSame(payout_status::PAID, $this->status_of($id));
     }
 
+    public function test_transition_is_false_when_another_request_already_made_it(): void {
+        $this->resetAfterTest();
+        $id = $this->payout(payout_status::FAILED);
+
+        $this->assertTrue(payout_queue::transition($id, payout_status::FAILED, payout_status::REQUEUED));
+        $this->assertFalse(payout_queue::transition($id, payout_status::FAILED, payout_status::REQUEUED));
+    }
+
     public function test_release_returns_the_points_of_a_failed_payout(): void {
         $this->resetAfterTest();
         $id = $this->payout(payout_status::FAILED);

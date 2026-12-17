@@ -48,10 +48,16 @@ final class payout_queue {
         $params['id'] = $payoutid;
         $params['from'] = $from;
 
+        // Moodle doesn't report how many rows an UPDATE changed. Writing the row
+        // without changing it locks it until the commit, so of several requests
+        // making the same change only the first still reads $from.
         $transaction = $DB->start_delegated_transaction();
-        $DB->execute('UPDATE {btcrewards_payout_queue} SET ' . implode(', ', $sets) .
-            ' WHERE id = :id AND status = :from', $params);
-        $applied = $DB->get_field('btcrewards_payout_queue', 'status', ['id' => $payoutid]) === $to;
+        $DB->execute('UPDATE {btcrewards_payout_queue} SET status = status WHERE id = :id', ['id' => $payoutid]);
+        $applied = $DB->get_field('btcrewards_payout_queue', 'status', ['id' => $payoutid]) === $from;
+        if ($applied) {
+            $DB->execute('UPDATE {btcrewards_payout_queue} SET ' . implode(', ', $sets) .
+                ' WHERE id = :id AND status = :from', $params);
+        }
         $transaction->allow_commit();
         return $applied;
     }

@@ -39,12 +39,13 @@ interface base {
     public function get_unclaimed_points(int $userid): int;
 
     /**
-     * Return the IDs of all unclaimed point rows for a user.
+     * Return a user's unclaimed point rows, read in one query so a claim can
+     * value exactly the rows it links.
      *
      * @param int $userid
-     * @return int[]
+     * @return int[] Points of each row, keyed by row id.
      */
-    public function get_unclaimed_point_ids(int $userid): array;
+    public function get_unclaimed_rows(int $userid): array;
 
     /**
      * Check whether this source's dependencies are satisfied and usable.

@@ -46,13 +46,13 @@ class native implements base {
     /**
      * {@inheritdoc}
      */
-    public function get_unclaimed_point_ids(int $userid): array {
+    public function get_unclaimed_rows(int $userid): array {
         global $DB;
-        $sql = "SELECT p.id
+        $sql = "SELECT p.id, p.points
                   FROM {btcrewards_points} p
              LEFT JOIN {btcrewards_payout_items} pi ON pi.pointsid = p.id
                  WHERE p.userid = :userid AND pi.id IS NULL";
-        return array_map('intval', array_keys($DB->get_records_sql($sql, ['userid' => $userid])));
+        return array_map('intval', $DB->get_records_sql_menu($sql, ['userid' => $userid]));
     }
 
     /**
