@@ -18,6 +18,7 @@ namespace local_btcrewards;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(payment_client::class)]
 /**
  * Tests for the payment service client.
  *
@@ -26,7 +27,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_btcrewards\payment_client
  */
-#[CoversClass(payment_client::class)]
 final class payment_client_test extends \advanced_testcase {
     /**
      * A client that records the requests it would send and answers each with $response.

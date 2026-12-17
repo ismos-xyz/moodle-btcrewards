@@ -18,6 +18,8 @@ namespace local_btcrewards;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(payout_queue::class)]
+#[CoversClass(payout_engine::class)]
 /**
  * Tests for compare-and-set status changes and the admin actions built on them.
  *
@@ -27,8 +29,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
  * @covers     \local_btcrewards\payout_queue
  * @covers     \local_btcrewards\payout_engine
  */
-#[CoversClass(payout_queue::class)]
-#[CoversClass(payout_engine::class)]
 final class payout_queue_test extends \advanced_testcase {
     /**
      * Insert a payout with one linked point and return its id.

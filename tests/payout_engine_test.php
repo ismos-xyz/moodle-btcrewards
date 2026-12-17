@@ -19,6 +19,7 @@ namespace local_btcrewards;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+#[CoversClass(payout_engine::class)]
 /**
  * Tests for draining the payout queue.
  *
@@ -27,7 +28,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_btcrewards\payout_engine
  */
-#[CoversClass(payout_engine::class)]
 final class payout_engine_test extends \advanced_testcase {
     /**
      * A client that answers pay() with the given results in order and records each call.

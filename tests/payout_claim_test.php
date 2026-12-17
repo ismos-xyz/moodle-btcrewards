@@ -19,6 +19,8 @@ namespace local_btcrewards;
 use local_btcrewards\points_source\native;
 use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(payout_engine::class)]
+#[CoversClass(native::class)]
 /**
  * Tests for claiming points while other requests claim or award at the same time.
  *
@@ -28,8 +30,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
  * @covers     \local_btcrewards\payout_engine
  * @covers     \local_btcrewards\points_source\native
  */
-#[CoversClass(payout_engine::class)]
-#[CoversClass(native::class)]
 final class payout_claim_test extends \advanced_testcase {
     /** @var string */
     private const ADDRESS = 'student@pay.ismos.xyz';

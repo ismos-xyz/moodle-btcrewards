@@ -19,6 +19,7 @@ namespace local_btcrewards;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+#[CoversClass(payout_event::class)]
 /**
  * Tests for applying the payout service's webhook events.
  *
@@ -27,7 +28,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_btcrewards\payout_event
  */
-#[CoversClass(payout_event::class)]
 final class payout_event_test extends \advanced_testcase {
     /**
      * Insert a payout with the given status and tx id.
