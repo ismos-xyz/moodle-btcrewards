@@ -18,14 +18,15 @@ namespace local_btcrewards;
 
 use PHPUnit\Framework\Attributes\CoversFunction;
 
+#[CoversFunction('local_btcrewards_render_navbar_output')]
 /**
  * Tests for who sees the rewards: the local/btcrewards:view capability and the navbar link it gates.
  *
  * @package    local_btcrewards
  * @copyright  2026 local_btcrewards contributors
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     ::local_btcrewards_render_navbar_output
  */
-#[CoversFunction('local_btcrewards_render_navbar_output')]
 final class access_test extends \advanced_testcase {
     #[\Override]
     public static function setUpBeforeClass(): void {

@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * HTTP client for the internal payment microservice.
@@ -18,14 +26,6 @@
  */
 
 namespace local_btcrewards;
-
-defined('MOODLE_INTERNAL') || die();
-
-/**
- * Raised when the payment microservice returns a non-2xx HTTP response.
- */
-class payment_exception extends \moodle_exception {
-}
 
 /**
  * REST client wrapping the payment microservice POST /pay contract.
@@ -52,6 +52,9 @@ class payment_client {
     /** HTTP codes with which the service refuses a payout: bad request, key used for another payment, invalid fields. */
     private const REFUSED_CODES = [400, 409, 422];
 
+    /**
+     * Read the service URL and shared secret from the plugin settings.
+     */
     public function __construct() {
         $this->baseurl = rtrim((string) get_config('local_btcrewards', 'payment_service_url'), '/');
         $this->secret  = (string) get_config('local_btcrewards', 'payment_service_secret');
@@ -61,7 +64,7 @@ class payment_client {
      * The service's idempotency key for a payout queue row: unique per Moodle
      * site, so two sites sharing one service can't collide.
      *
-     * @param int $payoutid btcrewards_payout_queue.id
+     * @param int $payoutid local_btcrewards_payout_queue.id
      * @return string
      */
     public static function payout_key(int $payoutid): string {
@@ -152,7 +155,7 @@ class payment_client {
      * Ask the service whether a failed payout's points can be returned to the
      * student: only once its payment can no longer arrive.
      *
-     * @param int $payoutid btcrewards_payout_queue.id
+     * @param int $payoutid local_btcrewards_payout_queue.id
      * @return array{releasable: bool, reason: string, releasable_at: ?int, check_by_hand: bool}
      *         releasable_at: when to ask again, if only waiting is needed.
      *         check_by_hand: the service can't tell; a person checking the wallet must decide.
@@ -160,12 +163,18 @@ class payment_client {
      */
     public function release_check(int $payoutid): array {
         // The service may ask the receiver about each invoice, 20 s at most each.
-        [$code, $raw] = $this->request('GET',
-            '/payouts/release?payout_id=' . rawurlencode(self::payout_key($payoutid)), null, 45000);
+        [$code, $raw] = $this->request(
+            'GET',
+            '/payouts/release?payout_id=' . rawurlencode(self::payout_key($payoutid)),
+            null,
+            45000
+        );
         $body = json_decode($raw, true);
         $at = $body['releasable_at'] ?? null;
-        if ($code !== 200 || !is_array($body) || !is_bool($body['releasable'] ?? null)
-                || !is_string($body['reason'] ?? null) || !(is_int($at) || $at === null)) {
+        if (
+            $code !== 200 || !is_array($body) || !is_bool($body['releasable'] ?? null)
+                || !is_string($body['reason'] ?? null) || !(is_int($at) || $at === null)
+        ) {
             throw new \moodle_exception('requeue_check_unavailable', 'local_btcrewards', '', "HTTP $code");
         }
         return [
@@ -243,6 +252,7 @@ class payment_client {
      * GET a JSON endpoint and return the decoded body. Centralises the
      * request → 2xx → decode dance shared by every read endpoint.
      *
+     * @param string $path Endpoint path, relative to the service URL.
      * @param string $errkey Lang string used when the response is non-2xx.
      * @return array Decoded body (empty array if not JSON-parseable).
      * @throws \moodle_exception on non-2xx response.
@@ -256,6 +266,14 @@ class payment_client {
     }
 
     /**
+     * Send a request to the payment service with the internal token.
+     *
+     * Returns code 0 and an empty body when no service URL is configured.
+     *
+     * @param string $method HTTP method: POST, or anything else for GET.
+     * @param string $path Endpoint path, relative to the service URL.
+     * @param string|null $body JSON body for a POST.
+     * @param int $timeoutms Total request timeout, in milliseconds.
      * @return array{0: int, 1: string} HTTP code and raw body.
      */
     protected function request(string $method, string $path, ?string $body, int $timeoutms = 3000): array {
@@ -266,7 +284,7 @@ class payment_client {
             return [0, ''];
         }
 
-        // ignoresecurity: the payment service URL is an admin-configured internal
+        // Ignoresecurity: the payment service URL is an admin-configured internal
         // endpoint and usually resolves to localhost/LAN, which Moodle's default
         // SSRF blocklist would reject.
         $curl = new \curl(['ignoresecurity' => true]);

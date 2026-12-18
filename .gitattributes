@@ -1,0 +1,9 @@
+# Excluded from `git archive`, used to build the release zip (btcrewards/ prefix)
+# that admins upload via Site administration > Plugins > Install plugins.
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/.github export-ignore
+/tests/matrix export-ignore
+/tests/security export-ignore
+/Makefile export-ignore
+/local.yml export-ignore

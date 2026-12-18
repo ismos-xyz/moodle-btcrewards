@@ -19,14 +19,15 @@ namespace local_btcrewards;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+#[CoversClass(payout_event::class)]
 /**
  * Tests for applying the payout service's webhook events.
  *
  * @package    local_btcrewards
  * @copyright  2026 local_btcrewards contributors
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \local_btcrewards\payout_event
  */
-#[CoversClass(payout_event::class)]
 final class payout_event_test extends \advanced_testcase {
     /**
      * Insert a payout with the given status and tx id.
@@ -37,12 +38,12 @@ final class payout_event_test extends \advanced_testcase {
     private function payout(string $status): \stdClass {
         global $DB;
         $user = $this->getDataGenerator()->create_user();
-        $id = $DB->insert_record('btcrewards_payout_queue', (object) [
+        $id = $DB->insert_record('local_btcrewards_payout_queue', (object) [
             'userid' => $user->id, 'usd_cents' => 100, 'btc_usd_rate' => 6000000, 'sats' => 1667,
             'destination' => 'student@pay.ismos.xyz', 'dest_type' => 'ln_address', 'status' => $status,
             'txid' => 'tx-1', 'attempts' => 1, 'timecreated' => time(), 'timemodified' => time(),
         ]);
-        return $DB->get_record('btcrewards_payout_queue', ['id' => $id]);
+        return $DB->get_record('local_btcrewards_payout_queue', ['id' => $id]);
     }
 
     /**
@@ -53,7 +54,7 @@ final class payout_event_test extends \advanced_testcase {
      */
     private function reload(\stdClass $row): \stdClass {
         global $DB;
-        return $DB->get_record('btcrewards_payout_queue', ['id' => $row->id]);
+        return $DB->get_record('local_btcrewards_payout_queue', ['id' => $row->id]);
     }
 
     /**
@@ -99,6 +100,14 @@ final class payout_event_test extends \advanced_testcase {
         ];
     }
 
+    /**
+     * Each event moves a payout from its status to the expected one.
+     *
+     * @param string $before Status before the event.
+     * @param string $event  'settled' or 'failed'.
+     * @param string $after  Expected status after the event.
+     * @dataProvider transitions (for PHPUnit 9, Moodle 4.5; PHPUnit 10+ reads the attribute)
+     */
     #[DataProvider('transitions')]
     public function test_transition(string $before, string $event, string $after): void {
         $this->resetAfterTest();

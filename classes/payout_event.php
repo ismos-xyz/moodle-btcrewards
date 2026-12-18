@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Applies the payout service's terminal payment events to the payout queue.
@@ -40,7 +48,7 @@ final class payout_event {
         // A transition fails only if an admin action changed the row in between:
         // read it again and decide on its new status.
         for ($try = 0; $try < 3; $try++) {
-            $row = $DB->get_record('btcrewards_payout_queue', ['txid' => $txid]);
+            $row = $DB->get_record('local_btcrewards_payout_queue', ['txid' => $txid]);
             if (!$row) {
                 // The event may arrive before our /pay response is persisted. Answer 404
                 // so the service retries with backoff; on a later attempt the row exists.
@@ -78,6 +86,8 @@ final class payout_event {
             if (!payout_queue::transition($row->id, payout_status::REQUEUED, payout_status::REQUEUED, $fields)) {
                 return null;
             }
+            // Possible double payment: this alert must reach the server log even with debugging off.
+            // phpcs:ignore moodle.PHP.ForbiddenFunctions.FoundWithAlternative
             error_log("local_btcrewards: payment {$row->txid} {$note}");
             return [200, ['received' => true, 'warning' => 'settled after requeue']];
         }

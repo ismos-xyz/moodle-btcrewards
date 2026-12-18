@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 namespace local_btcrewards\privacy;
 
@@ -28,16 +36,15 @@ use core_privacy\local\request\writer;
  */
 class provider implements
     \core_privacy\local\metadata\provider,
-    \core_privacy\local\request\plugin\provider,
-    \core_privacy\local\request\core_userlist_provider {
-
+    \core_privacy\local\request\core_userlist_provider,
+    \core_privacy\local\request\plugin\provider {
     /**
      * Describe personal records and the data sent to the payment service.
      * @param collection $collection Metadata collection.
      * @return collection
      */
     public static function get_metadata(collection $collection): collection {
-        $collection->add_database_table('btcrewards_points', [
+        $collection->add_database_table('local_btcrewards_points', [
             'userid' => 'privacy:metadata:userid',
             'courseid' => 'privacy:metadata:courseid',
             'points' => 'privacy:metadata:points',
@@ -45,7 +52,7 @@ class provider implements
             'itemid' => 'privacy:metadata:itemid',
             'timecreated' => 'privacy:metadata:timecreated',
         ], 'privacy:metadata:points_table');
-        $collection->add_database_table('btcrewards_payout_queue', [
+        $collection->add_database_table('local_btcrewards_payout_queue', [
             'userid' => 'privacy:metadata:userid',
             'usd_cents' => 'privacy:metadata:usd_cents',
             'btc_usd_rate' => 'privacy:metadata:btc_usd_rate',
@@ -60,7 +67,7 @@ class provider implements
             'timemodified' => 'privacy:metadata:timemodified',
             'last_error' => 'privacy:metadata:last_error',
         ], 'privacy:metadata:payouts_table');
-        $collection->add_database_table('btcrewards_payout_items', [
+        $collection->add_database_table('local_btcrewards_payout_items', [
             'payoutid' => 'privacy:metadata:payoutid',
             'pointsid' => 'privacy:metadata:pointsid',
         ], 'privacy:metadata:items_table');
@@ -81,8 +88,10 @@ class provider implements
     public static function get_contexts_for_userid(int $userid): contextlist {
         global $DB;
         $contextlist = new contextlist();
-        if ($DB->record_exists('btcrewards_points', ['userid' => $userid]) ||
-                $DB->record_exists('btcrewards_payout_queue', ['userid' => $userid])) {
+        if (
+            $DB->record_exists('local_btcrewards_points', ['userid' => $userid]) ||
+                $DB->record_exists('local_btcrewards_payout_queue', ['userid' => $userid])
+        ) {
             $contextlist->add_user_context($userid);
         }
         return $contextlist;
@@ -97,9 +106,12 @@ class provider implements
         if (!$context instanceof \context_user) {
             return;
         }
-        foreach (['btcrewards_points', 'btcrewards_payout_queue'] as $table) {
-            $userlist->add_from_sql('userid', "SELECT userid FROM {{$table}} WHERE userid = :userid",
-                ['userid' => $context->instanceid]);
+        foreach (['local_btcrewards_points', 'local_btcrewards_payout_queue'] as $table) {
+            $userlist->add_from_sql(
+                'userid',
+                "SELECT userid FROM {{$table}} WHERE userid = :userid",
+                ['userid' => $context->instanceid]
+            );
         }
     }
 
@@ -114,8 +126,8 @@ class provider implements
         if (!in_array($context->id, $contextlist->get_contextids())) {
             return;
         }
-        $points = $DB->get_records('btcrewards_points', ['userid' => $userid], 'id');
-        $payouts = $DB->get_records('btcrewards_payout_queue', ['userid' => $userid], 'id');
+        $points = $DB->get_records('local_btcrewards_points', ['userid' => $userid], 'id');
+        $payouts = $DB->get_records('local_btcrewards_payout_queue', ['userid' => $userid], 'id');
         if (!$points && !$payouts) {
             return;
         }
@@ -127,8 +139,8 @@ class provider implements
             $payout->timemodified = transform::datetime($payout->timemodified);
         }
         $items = $DB->get_records_sql("SELECT i.*
-                                        FROM {btcrewards_payout_items} i
-                                        JOIN {btcrewards_payout_queue} q ON q.id = i.payoutid
+                                        FROM {local_btcrewards_payout_items} i
+                                        JOIN {local_btcrewards_payout_queue} q ON q.id = i.payoutid
                                        WHERE q.userid = :userid
                                     ORDER BY i.id", ['userid' => $userid]);
         writer::with_context($context)->export_data([get_string('pluginname', 'local_btcrewards')], (object)[
@@ -178,12 +190,14 @@ class provider implements
     private static function delete_user_data(int $userid): void {
         global $DB;
         $transaction = $DB->start_delegated_transaction();
-        $DB->delete_records_select('btcrewards_payout_items',
-            'payoutid IN (SELECT id FROM {btcrewards_payout_queue} WHERE userid = :payoutuserid)
-             OR pointsid IN (SELECT id FROM {btcrewards_points} WHERE userid = :pointsuserid)',
-            ['payoutuserid' => $userid, 'pointsuserid' => $userid]);
-        $DB->delete_records('btcrewards_payout_queue', ['userid' => $userid]);
-        $DB->delete_records('btcrewards_points', ['userid' => $userid]);
+        $DB->delete_records_select(
+            'local_btcrewards_payout_items',
+            'payoutid IN (SELECT id FROM {local_btcrewards_payout_queue} WHERE userid = :payoutuserid)
+             OR pointsid IN (SELECT id FROM {local_btcrewards_points} WHERE userid = :pointsuserid)',
+            ['payoutuserid' => $userid, 'pointsuserid' => $userid]
+        );
+        $DB->delete_records('local_btcrewards_payout_queue', ['userid' => $userid]);
+        $DB->delete_records('local_btcrewards_points', ['userid' => $userid]);
         $transaction->allow_commit();
     }
 }

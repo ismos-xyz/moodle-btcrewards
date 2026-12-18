@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Payout engine: records points, handles claims, submits pending payouts.
@@ -35,6 +43,8 @@ class payout_engine {
     private $source;
 
     /**
+     * Create an engine reading points from the given source.
+     *
      * @param points_source|null $source Defaults to the configured points source.
      */
     public function __construct(?points_source $source = null) {
@@ -44,6 +54,11 @@ class payout_engine {
     /**
      * Record a points award. Silently no-ops on duplicate (userid, component, itemid).
      *
+     * @param int $userid User who earned the points.
+     * @param int $courseid Course the points were earned in.
+     * @param int $points Points to award; nothing is recorded when not positive.
+     * @param string $component What earned them: 'course', 'grade_items' or 'badge'.
+     * @param int $itemid Id of the course, grade item or badge.
      * @return bool True if a new row was inserted, false if duplicate.
      */
     public function award_points(int $userid, int $courseid, int $points, string $component, int $itemid): bool {
@@ -54,7 +69,7 @@ class payout_engine {
         }
 
         try {
-            $DB->insert_record('btcrewards_points', (object) [
+            $DB->insert_record('local_btcrewards_points', (object) [
                 'userid'      => $userid,
                 'courseid'    => $courseid,
                 'points'      => $points,
@@ -79,7 +94,10 @@ class payout_engine {
      * @throws \moodle_exception When misconfigured, below threshold, missing address, or already claiming.
      */
     public function claim(
-        int $userid, string $destination, bool $adminoverride = false, ?payment_client $client = null
+        int $userid,
+        string $destination,
+        bool $adminoverride = false,
+        ?payment_client $client = null
     ): int {
         $destination = $this->validate_destination($destination);
 
@@ -98,9 +116,19 @@ class payout_engine {
 
     /**
      * Claim the user's unclaimed points while holding their claim lock.
+     *
+     * @param int $userid
+     * @param string $destination Trimmed destination.
+     * @param bool $adminoverride Skip the course's approval step.
+     * @param payment_client $client Client used to fetch the BTC/USD rate.
+     * @return int Id of the new payout.
+     * @throws \moodle_exception When misconfigured, below threshold, invalid address, or already claimed.
      */
     private function claim_locked(
-        int $userid, string $destination, bool $adminoverride, payment_client $client
+        int $userid,
+        string $destination,
+        bool $adminoverride,
+        payment_client $client
     ): int {
         global $DB;
 
@@ -119,13 +147,20 @@ class payout_engine {
             : $this->initial_status_for_points($pointids);
 
         // Second line of defence behind the lock: the unique index on
-        // btcrewards_payout_items.pointsid rejects points already linked to a
+        // local_btcrewards_payout_items.pointsid rejects points already linked to a
         // payout, and the transaction rolls this claim's queue row back too,
         // leaving no orphan to be paid.
         $transaction = $DB->start_delegated_transaction();
         try {
             $payoutid = $this->persist_claim(
-                $userid, $usdcents, $ratecents, $sats, $destination, $pointids, $initialstatus);
+                $userid,
+                $usdcents,
+                $ratecents,
+                $sats,
+                $destination,
+                $pointids,
+                $initialstatus
+            );
             $transaction->allow_commit();
             return $payoutid;
         } catch (\dml_write_exception $e) {
@@ -136,12 +171,17 @@ class payout_engine {
     /**
      * If any source course requires admin approval, the queue row starts in
      * pending_approval; otherwise it goes straight to pending.
+     *
+     * @param int[] $pointids Ids of the claimed points rows.
+     * @return string Initial payout status.
      */
     private function initial_status_for_points(array $pointids): string {
         global $DB;
         [$sql, $params] = $DB->get_in_or_equal($pointids);
         $courseids = $DB->get_fieldset_sql(
-            "SELECT DISTINCT courseid FROM {btcrewards_points} WHERE id $sql", $params);
+            "SELECT DISTINCT courseid FROM {local_btcrewards_points} WHERE id $sql",
+            $params
+        );
         foreach ($courseids as $cid) {
             if (course_config::claim_mode((int) $cid) === course_config::CLAIM_MODE_ADMIN_APPROVAL) {
                 return payout_status::PENDING_APPROVAL;
@@ -153,6 +193,8 @@ class payout_engine {
     /**
      * Trim and require a non-empty destination string.
      *
+     * @param string $destination
+     * @return string The trimmed destination.
      * @throws \moodle_exception
      */
     private function validate_destination(string $destination): string {
@@ -181,8 +223,12 @@ class payout_engine {
 
         $usdcents = $points * $centsperpoint;
         if ($usdcents < $minpayoutcents) {
-            throw new \moodle_exception('claim_below_threshold', 'local_btcrewards',
-                '', number_format($minpayoutcents / 100, 2));
+            throw new \moodle_exception(
+                'claim_below_threshold',
+                'local_btcrewards',
+                '',
+                number_format($minpayoutcents / 100, 2)
+            );
         }
         return $usdcents;
     }
@@ -192,6 +238,8 @@ class payout_engine {
      * stays on the queue row for audit so the same number is used at submit
      * time even if the live rate has drifted.
      *
+     * @param int $usdcents Claim value, in US cents.
+     * @param payment_client $client Client used to fetch the rate.
      * @return array{0: int, 1: int} [rate_cents_per_btc, sats]
      */
     private function lock_rate_and_sats(int $usdcents, payment_client $client): array {
@@ -200,6 +248,13 @@ class payout_engine {
         return [$ratecents, $sats];
     }
 
+    /**
+     * Require a Lightning address on the configured allowed domain.
+     *
+     * @param string $destination
+     * @return void
+     * @throws \moodle_exception When no domain is configured or the address doesn't match it.
+     */
     private function validate_ln_address(string $destination): void {
         $domain = strtolower(trim((string) get_config('local_btcrewards', 'allowed_ln_domain')));
         if ($domain === '') {
@@ -214,15 +269,27 @@ class payout_engine {
     /**
      * Insert the queue row and link every consumed point.
      *
+     * @param int $userid
+     * @param int $usdcents Claim value, in US cents.
+     * @param int $ratecents Locked BTC/USD rate, in US cents per BTC.
+     * @param int $sats Amount to pay, in sats.
+     * @param string $destination
+     * @param int[] $pointids Ids of the claimed points rows.
+     * @param string $initialstatus Status the queue row starts in.
      * @return int payoutid of the new queue row.
      */
     private function persist_claim(
-        int $userid, int $usdcents, int $ratecents, int $sats,
-        string $destination, array $pointids, string $initialstatus
+        int $userid,
+        int $usdcents,
+        int $ratecents,
+        int $sats,
+        string $destination,
+        array $pointids,
+        string $initialstatus
     ): int {
         global $DB;
         $now = time();
-        $payoutid = $DB->insert_record('btcrewards_payout_queue', (object) [
+        $payoutid = $DB->insert_record('local_btcrewards_payout_queue', (object) [
             'userid'       => $userid,
             'usd_cents'    => $usdcents,
             'btc_usd_rate' => $ratecents,
@@ -237,7 +304,7 @@ class payout_engine {
             'timemodified' => $now,
         ]);
         foreach ($pointids as $pid) {
-            $DB->insert_record('btcrewards_payout_items', (object) [
+            $DB->insert_record('local_btcrewards_payout_items', (object) [
                 'payoutid' => $payoutid,
                 'pointsid' => $pid,
             ]);
@@ -249,7 +316,7 @@ class payout_engine {
      * Free the points consumed by a failed payout so they can be claimed again.
      *
      * Admin-only — callers are responsible for authorization. The failed row
-     * stays in the queue as an audit record, but its btcrewards_payout_items
+     * stays in the queue as an audit record, but its local_btcrewards_payout_items
      * links are dropped, returning those points to the user's unclaimed balance.
      *
      * A payout reported failed can still be paid later, and then the points
@@ -265,7 +332,7 @@ class payout_engine {
     public function requeue_failed(int $payoutid, bool $byhand = false, ?payment_client $client = null): void {
         global $DB, $USER;
 
-        $row = $DB->get_record('btcrewards_payout_queue', ['id' => $payoutid], '*', MUST_EXIST);
+        $row = $DB->get_record('local_btcrewards_payout_queue', ['id' => $payoutid], '*', MUST_EXIST);
         if ($row->status !== payout_status::FAILED) {
             throw new \moodle_exception('requeue_not_failed', 'local_btcrewards');
         }
@@ -276,7 +343,8 @@ class payout_engine {
                 throw new \moodle_exception('requeue_wait', 'local_btcrewards', '', userdate($check['releasable_at']));
             }
             if (!$byhand || !$check['check_by_hand']) {
-                throw new \moodle_exception('requeue_refused', 'local_btcrewards', '', $check['reason']);
+                // The reason is the payment service's text: escape it, it ends up in an admin notification.
+                throw new \moodle_exception('requeue_refused', 'local_btcrewards', '', s($check['reason']));
             }
             $fields['last_error'] = trim(($row->last_error ?? '') . "\nPoints released by hand by user {$USER->id} on "
                 . userdate(time(), '%Y-%m-%d %H:%M %Z', 99, false)
@@ -288,7 +356,7 @@ class payout_engine {
             if (!payout_queue::transition($payoutid, payout_status::FAILED, payout_status::REQUEUED, $fields)) {
                 throw new \moodle_exception('requeue_not_failed', 'local_btcrewards');
             }
-            $DB->delete_records('btcrewards_payout_items', ['payoutid' => $payoutid]);
+            $DB->delete_records('local_btcrewards_payout_items', ['payoutid' => $payoutid]);
             $transaction->allow_commit();
         } catch (\Throwable $e) {
             $transaction->rollback($e);
@@ -298,6 +366,10 @@ class payout_engine {
     /**
      * Admin approves a pending_approval row: it becomes pending and the next
      * cron tick will submit it.
+     *
+     * @param int $payoutid
+     * @return void
+     * @throws \moodle_exception When the row is missing or not pending approval.
      */
     public function approve_pending(int $payoutid): void {
         $this->load_pending_approval($payoutid);
@@ -309,6 +381,10 @@ class payout_engine {
     /**
      * Admin rejects a pending_approval row: drop the items so points return
      * to the user's unclaimed balance, mark the row REQUEUED.
+     *
+     * @param int $payoutid
+     * @return void
+     * @throws \moodle_exception When the row is missing or not pending approval.
      */
     public function reject_pending(int $payoutid): void {
         global $DB;
@@ -319,7 +395,7 @@ class payout_engine {
             if (!payout_queue::transition($payoutid, payout_status::PENDING_APPROVAL, payout_status::REQUEUED)) {
                 throw new \moodle_exception('approval_not_pending', 'local_btcrewards');
             }
-            $DB->delete_records('btcrewards_payout_items', ['payoutid' => $payoutid]);
+            $DB->delete_records('local_btcrewards_payout_items', ['payoutid' => $payoutid]);
             $transaction->allow_commit();
         } catch (\Throwable $e) {
             $transaction->rollback($e);
@@ -330,11 +406,13 @@ class payout_engine {
      * Load a queue row that must be in pending_approval — used by both the
      * approve and reject paths.
      *
+     * @param int $payoutid
+     * @return \stdClass The queue row.
      * @throws \moodle_exception When the row is missing or not pending approval.
      */
     private function load_pending_approval(int $payoutid): \stdClass {
         global $DB;
-        $row = $DB->get_record('btcrewards_payout_queue', ['id' => $payoutid], '*', MUST_EXIST);
+        $row = $DB->get_record('local_btcrewards_payout_queue', ['id' => $payoutid], '*', MUST_EXIST);
         if ($row->status !== payout_status::PENDING_APPROVAL) {
             throw new \moodle_exception('approval_not_pending', 'local_btcrewards');
         }
@@ -360,10 +438,10 @@ class payout_engine {
         $maxattempts = (int) get_config('local_btcrewards', 'max_attempts');
         $client = $client ?? new payment_client();
 
-        $ids = $DB->get_fieldset_select('btcrewards_payout_queue', 'id', 'status = ?', [payout_status::PENDING]);
+        $ids = $DB->get_fieldset_select('local_btcrewards_payout_queue', 'id', 'status = ?', [payout_status::PENDING]);
         foreach ($ids as $id) {
             // Earlier rows can take a minute each: check this one is still pending.
-            $row = $DB->get_record('btcrewards_payout_queue', ['id' => $id, 'status' => payout_status::PENDING]);
+            $row = $DB->get_record('local_btcrewards_payout_queue', ['id' => $id, 'status' => payout_status::PENDING]);
             if (!$row) {
                 continue;
             }
@@ -377,6 +455,11 @@ class payout_engine {
      * A payout becomes FAILED only when the service says so. An admin can then
      * return its points, so failing one whose outcome is unknown could pay the
      * student twice.
+     *
+     * @param \stdClass $row The pending queue row.
+     * @param payment_client $client
+     * @param int $maxattempts Attempts after which a retryable failure becomes final.
+     * @return void
      */
     private function submit(\stdClass $row, payment_client $client, int $maxattempts): void {
         $attempts = (int) $row->attempts + 1;
@@ -405,7 +488,7 @@ class payout_engine {
                 $status = $this->next_status($result, $attempts, $maxattempts);
             }
         } catch (\Throwable $e) {
-            // pay() doesn't throw under normal HTTP/timeout conditions, so
+            // The pay() call doesn't throw under normal HTTP/timeout conditions, so
             // hitting this means an unexpected error inside the client or
             // status mapping. The request may have gone out: the outcome is
             // unknown, as above.
@@ -414,8 +497,10 @@ class payout_engine {
             $status = payout_status::PENDING;
         }
 
-        if (!payout_queue::transition($row->id, payout_status::PENDING, $status, $fields)
-                && $status === payout_status::PAID) {
+        if (
+            !payout_queue::transition($row->id, payout_status::PENDING, $status, $fields)
+                && $status === payout_status::PAID
+        ) {
             // The row changed during the call, and the service says the money
             // left: that must not stay recorded as failed. Apply it as the
             // settled webhook would.
@@ -425,6 +510,11 @@ class payout_engine {
 
     /**
      * Map the service's /pay response onto a plugin-side queue status.
+     *
+     * @param array $result The service's /pay response.
+     * @param int $attempts Attempts made, including this one.
+     * @param int $maxattempts Attempts after which a retryable failure becomes final.
+     * @return string
      */
     private function next_status(array $result, int $attempts, int $maxattempts): string {
         $servicestatus = $result['status'] ?? '';
@@ -442,8 +532,10 @@ class payout_engine {
             }
             return payout_status::PENDING;
         }
-        if ($servicestatus === payment_client::STATUS_PROCESSING ||
-            $servicestatus === payment_client::STATUS_ACCEPTED) {
+        if (
+            $servicestatus === payment_client::STATUS_PROCESSING ||
+            $servicestatus === payment_client::STATUS_ACCEPTED
+        ) {
             return payout_status::ACCEPTED;
         }
         // Unrecognised status: the outcome is unknown, ask again.

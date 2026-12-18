@@ -19,3 +19,7 @@ composer.lock
 Thumbs.db
 *.swp
 *.swo
+
+# Python (tests/security)
+__pycache__/
+.pytest_cache/

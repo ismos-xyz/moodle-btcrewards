@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Student-facing Bitcoin rewards dashboard.
@@ -49,20 +57,24 @@ if (data_submitted() && confirm_sesskey()) {
         if (optional_param('save_address', '', PARAM_RAW) === '1') {
             local_btcrewards_save_user_ln_address($userid, $destination);
         }
-        redirect($pageurl, get_string('my_claimed_ok', 'local_btcrewards'), null,
-            \core\output\notification::NOTIFY_SUCCESS);
+        redirect(
+            $pageurl,
+            get_string('my_claimed_ok', 'local_btcrewards'),
+            null,
+            \core\output\notification::NOTIFY_SUCCESS
+        );
     } catch (\moodle_exception $e) {
         redirect($pageurl, $e->getMessage(), null, \core\output\notification::NOTIFY_ERROR);
     }
 }
 
 // Fetch all point rows and mark which ones have been claimed.
-$allpoints = $DB->get_records('btcrewards_points', ['userid' => $userid], 'timecreated DESC');
+$allpoints = $DB->get_records('local_btcrewards_points', ['userid' => $userid], 'timecreated DESC');
 $claimedids = [];
 if ($allpoints) {
     $pids = array_keys($allpoints);
     [$insql, $params] = $DB->get_in_or_equal($pids);
-    $claimed = $DB->get_fieldset_select('btcrewards_payout_items', 'pointsid', "pointsid $insql", $params);
+    $claimed = $DB->get_fieldset_select('local_btcrewards_payout_items', 'pointsid', "pointsid $insql", $params);
     $claimedids = array_flip($claimed);
 }
 $coursemap = [];
@@ -72,7 +84,9 @@ foreach ($allpoints as $row) {
 }
 
 // Bulk-fetch course names.
-$courseids = array_filter(array_keys($coursemap), function ($id) { return $id > 0; });
+$courseids = array_filter(array_keys($coursemap), function ($id) {
+    return $id > 0;
+});
 $coursenames = [];
 if ($courseids) {
     [$insql, $params] = $DB->get_in_or_equal($courseids);
@@ -83,14 +97,14 @@ if ($courseids) {
 }
 
 // Fetch payout queue and their consumed point items.
-$queue = $DB->get_records('btcrewards_payout_queue', ['userid' => $userid], 'timecreated DESC', '*', 0, 50);
+$queue = $DB->get_records('local_btcrewards_payout_queue', ['userid' => $userid], 'timecreated DESC', '*', 0, 50);
 $payoutdetails = [];
 if ($queue) {
     $payoutids = array_keys($queue);
     [$insql, $params] = $DB->get_in_or_equal($payoutids);
     $sql = "SELECT pi.id, pi.payoutid, p.points, p.component, p.courseid, p.timecreated
-              FROM {btcrewards_payout_items} pi
-              JOIN {btcrewards_points} p ON p.id = pi.pointsid
+              FROM {local_btcrewards_payout_items} pi
+              JOIN {local_btcrewards_points} p ON p.id = pi.pointsid
              WHERE pi.payoutid $insql
           ORDER BY p.timecreated ASC";
     $items = $DB->get_records_sql($sql, $params);
@@ -112,7 +126,7 @@ try {
 
 echo $OUTPUT->header();
 
-// ── Overview card ──────────────────────────────────────────────────────────
+// Overview card.
 $projectedusdcents = $unclaimed * $centsperpoint;
 $projectedusd = $projectedusdcents / 100;
 $projectedsats = $ratecents > 0
@@ -139,14 +153,16 @@ echo html_writer::tag('h5', get_string('my_unclaimed_points', 'local_btcrewards'
 echo html_writer::tag('p', $unclaimed, ['class' => 'h2 font-weight-bold mb-3']);
 echo html_writer::end_div();
 
-echo html_writer::end_div(); // row
+echo html_writer::end_div(); // End of row.
 
-echo html_writer::tag('label',
+echo html_writer::tag(
+    'label',
     get_string('my_progress_label', 'local_btcrewards', [
         'current'   => '$' . number_format($projectedusd, 2),
         'threshold' => '$' . number_format($minpayoutusd, 2),
     ]),
-    ['class' => 'small text-muted mb-1', 'style' => 'display:block']);
+    ['class' => 'small text-muted mb-1', 'style' => 'display:block']
+);
 echo html_writer::start_div('progress mb-2', ['style' => 'height:20px']);
 echo html_writer::tag('div', $progress . '%', [
     'class' => 'progress-bar' . ($progress >= 100 ? ' bg-success' : ''),
@@ -156,38 +172,49 @@ echo html_writer::tag('div', $progress . '%', [
     'aria-valuemin' => '0',
     'aria-valuemax' => '100',
 ]);
-echo html_writer::end_div(); // progress
+echo html_writer::end_div(); // End of progress.
 
 $ratedisplay = $ratecents > 0
     ? '$' . number_format(intdiv($ratecents, 100)) . '/BTC'
     : '—';
 $usdperpoint = '$' . number_format($centsperpoint / 100, 2);
 echo html_writer::start_div('row mt-2 text-muted small');
-echo html_writer::tag('div',
+echo html_writer::tag(
+    'div',
     get_string('my_usd_per_point', 'local_btcrewards') . ': ' . $usdperpoint,
-    ['class' => 'col-sm-4']);
-echo html_writer::tag('div',
+    ['class' => 'col-sm-4']
+);
+echo html_writer::tag(
+    'div',
     get_string('my_current_rate', 'local_btcrewards') . ': ' . $ratedisplay,
-    ['class' => 'col-sm-4']);
-echo html_writer::tag('div',
+    ['class' => 'col-sm-4']
+);
+echo html_writer::tag(
+    'div',
     get_string('my_claim_value', 'local_btcrewards') . ': ' .
     '$' . number_format($projectedusd, 2),
-    ['class' => 'col-sm-4']);
+    ['class' => 'col-sm-4']
+);
 echo html_writer::end_div();
 
-echo html_writer::end_div(); // card-body
-echo html_writer::end_div(); // card
+echo html_writer::end_div(); // End of card-body.
+echo html_writer::end_div(); // End of card.
 
-// ── Claim form ─────────────────────────────────────────────────────────────
+// Claim form.
 if ($projectedusdcents < $minpayoutcents) {
     echo $OUTPUT->notification(
-        get_string('my_below_threshold', 'local_btcrewards',
-            number_format($minpayoutusd, 2)),
-        \core\output\notification::NOTIFY_INFO);
+        get_string(
+            'my_below_threshold',
+            'local_btcrewards',
+            number_format($minpayoutusd, 2)
+        ),
+        \core\output\notification::NOTIFY_INFO
+    );
 } else if ($ratecents <= 0) {
     echo $OUTPUT->notification(
         get_string('my_rate_unavailable', 'local_btcrewards', $rateerror),
-        \core\output\notification::NOTIFY_ERROR);
+        \core\output\notification::NOTIFY_ERROR
+    );
 } else {
     $usdformatted  = '$' . number_format($projectedusd, 2);
     $satsformatted = number_format($projectedsats);
@@ -198,16 +225,22 @@ if ($projectedusdcents < $minpayoutcents) {
 
     // Prominent payout amount — USD first (what the student thinks about),
     // sats second (what the wallet actually sends).
-    $amountblock  = html_writer::tag('div',
+    $amountblock  = html_writer::tag(
+        'div',
         get_string('my_payout_amount_label', 'local_btcrewards'),
-        ['class' => 'text-muted small text-uppercase mb-1']);
-    $amountblock .= html_writer::tag('div',
+        ['class' => 'text-muted small text-uppercase mb-1']
+    );
+    $amountblock .= html_writer::tag(
+        'div',
         $usdformatted,
-        ['class' => 'h2 mb-0 text-success font-weight-bold']);
-    $amountblock .= html_writer::tag('div',
+        ['class' => 'h2 mb-0 text-success font-weight-bold']
+    );
+    $amountblock .= html_writer::tag(
+        'div',
         '≈ ' . get_string('my_claim_value_sats', 'local_btcrewards', $satsformatted) .
         ' @ ' . $raterender,
-        ['class' => 'text-muted small mt-1']);
+        ['class' => 'text-muted small mt-1']
+    );
     echo html_writer::tag('div', $amountblock, ['class' => 'mb-3']);
 
     $form  = html_writer::start_tag('form', [
@@ -216,9 +249,11 @@ if ($projectedusdcents < $minpayoutcents) {
     ]);
     $form .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
     $form .= html_writer::start_div('form-group mb-2');
-    $form .= html_writer::tag('label',
+    $form .= html_writer::tag(
+        'label',
         get_string('my_address_label', 'local_btcrewards'),
-        ['for' => 'local_btcrewards_destination', 'class' => 'font-weight-bold']);
+        ['for' => 'local_btcrewards_destination', 'class' => 'font-weight-bold']
+    );
     $alloweddomain = trim((string) get_config('local_btcrewards', 'allowed_ln_domain'));
     $savedaddress = local_btcrewards_get_user_ln_address($userid);
     $inputattrs = [
@@ -248,19 +283,25 @@ if ($projectedusdcents < $minpayoutcents) {
         'class'   => 'form-check-input me-2 mt-0',
         'checked' => 'checked',
     ]);
-    $form .= html_writer::tag('label',
+    $form .= html_writer::tag(
+        'label',
         get_string('my_save_address', 'local_btcrewards'),
-        ['for' => 'local_btcrewards_save', 'class' => 'form-check-label small mb-0']);
+        ['for' => 'local_btcrewards_save', 'class' => 'form-check-label small mb-0']
+    );
     $form .= html_writer::end_div();
     $form .= html_writer::end_div();
     $form .= html_writer::end_div();
 
-    $form .= html_writer::tag('div',
+    $form .= html_writer::tag(
+        'div',
         get_string('my_address_help', 'local_btcrewards', $alloweddomain),
-        ['class' => 'form-text text-muted small mt-2']);
-    $form .= html_writer::tag('div',
+        ['class' => 'form-text text-muted small mt-2']
+    );
+    $form .= html_writer::tag(
+        'div',
         get_string('my_address_get_one', 'local_btcrewards'),
-        ['class' => 'small mt-1']);
+        ['class' => 'small mt-1']
+    );
     $form .= html_writer::end_div();
 
     $form .= html_writer::start_div('form-check mb-3');
@@ -272,7 +313,8 @@ if ($projectedusdcents < $minpayoutcents) {
         'class'    => 'form-check-input',
         'required' => 'required',
     ]);
-    $form .= html_writer::tag('label',
+    $form .= html_writer::tag(
+        'label',
         get_string('my_ofac_label', 'local_btcrewards') . ' ' .
         html_writer::tag('i', '', [
             'class' => 'fa fa-info-circle text-info ms-1',
@@ -280,19 +322,22 @@ if ($projectedusdcents < $minpayoutcents) {
             'tabindex' => '0',
             'style' => 'cursor: help;',
         ]),
-        ['for' => 'local_btcrewards_ofac', 'class' => 'form-check-label small ms-2']);
+        ['for' => 'local_btcrewards_ofac', 'class' => 'form-check-label small ms-2']
+    );
     $form .= html_writer::end_div();
 
-    $form .= html_writer::tag('button',
+    $form .= html_writer::tag(
+        'button',
         get_string('my_claim_button', 'local_btcrewards') . ' · ' . $usdformatted,
-        ['type' => 'submit', 'class' => 'btn btn-success']);
+        ['type' => 'submit', 'class' => 'btn btn-success']
+    );
     $form .= html_writer::end_tag('form');
     echo $form;
-    echo html_writer::end_div(); // card-body
-    echo html_writer::end_div(); // card
+    echo html_writer::end_div(); // End of card-body.
+    echo html_writer::end_div(); // End of card.
 }
 
-// ── Per-course breakdown ───────────────────────────────────────────────────
+// Per-course breakdown.
 echo html_writer::tag('h3', get_string('my_courses_heading', 'local_btcrewards'), ['class' => 'mt-4 mb-3']);
 
 if (empty($allpoints)) {
@@ -308,8 +353,11 @@ if (empty($allpoints)) {
         echo html_writer::start_div('card mb-3 overflow-hidden');
         echo html_writer::start_div('card-header d-flex justify-content-between align-items-center');
         echo html_writer::tag('strong', $cname);
-        echo html_writer::tag('span', $coursepoints . ' ' . get_string('my_col_points', 'local_btcrewards'),
-            ['class' => 'badge badge-primary bg-primary text-white px-2 py-1']);
+        echo html_writer::tag(
+            'span',
+            $coursepoints . ' ' . get_string('my_col_points', 'local_btcrewards'),
+            ['class' => 'badge badge-primary bg-primary text-white px-2 py-1']
+        );
         echo html_writer::end_div();
         echo html_writer::start_div('card-body p-0');
 
@@ -324,15 +372,24 @@ if (empty($allpoints)) {
         foreach ($rows as $row) {
             $eventlabel = get_string('component_' . $row->component, 'local_btcrewards');
             $resource = local_btcrewards_resource_link(
-                $row->component, (int) $row->itemid, (int) $row->courseid);
+                $row->component,
+                (int) $row->itemid,
+                (int) $row->courseid
+            );
             if ($resource !== '') {
                 $eventlabel .= ': ' . $resource;
             }
             $claimedbadge = $row->_claimed
-                ? html_writer::tag('span', get_string('my_status_claimed', 'local_btcrewards'),
-                    ['class' => 'badge bg-success text-white'])
-                : html_writer::tag('span', get_string('my_status_unclaimed', 'local_btcrewards'),
-                    ['class' => 'badge bg-secondary text-white']);
+                ? html_writer::tag(
+                    'span',
+                    get_string('my_status_claimed', 'local_btcrewards'),
+                    ['class' => 'badge bg-success text-white']
+                )
+                : html_writer::tag(
+                    'span',
+                    get_string('my_status_unclaimed', 'local_btcrewards'),
+                    ['class' => 'badge bg-secondary text-white']
+                );
             $table->data[] = [
                 userdate($row->timecreated),
                 $eventlabel,
@@ -341,12 +398,12 @@ if (empty($allpoints)) {
             ];
         }
         echo html_writer::table($table);
-        echo html_writer::end_div(); // card-body
-        echo html_writer::end_div(); // card
+        echo html_writer::end_div(); // End of card-body.
+        echo html_writer::end_div(); // End of card.
     }
 }
 
-// ── Payouts ────────────────────────────────────────────────────────────────
+// Payouts.
 echo html_writer::tag('h3', get_string('my_queue_heading', 'local_btcrewards'), ['class' => 'mt-4 mb-3']);
 if (empty($queue)) {
     echo html_writer::tag('p', get_string('my_empty_queue', 'local_btcrewards'));
@@ -370,8 +427,11 @@ if (empty($queue)) {
         $usd  = '$' . number_format(((int) $row->usd_cents) / 100, 2);
         $sats = number_format((int) $row->sats);
         $headline = userdate($row->timecreated) . ' — ' . $usd .
-            ' ' . html_writer::tag('span', '· ' . $sats . ' sats',
-                ['class' => 'text-muted small']);
+            ' ' . html_writer::tag(
+                'span',
+                '· ' . $sats . ' sats',
+                ['class' => 'text-muted small']
+            );
 
         echo html_writer::start_div('card mb-3');
         echo html_writer::start_div('card-header d-flex justify-content-between align-items-center');
@@ -394,21 +454,27 @@ if (empty($queue)) {
         // has released the points; the student can claim again with a new
         // destination.
         if ($row->status === \local_btcrewards\payout_status::FAILED) {
-            echo html_writer::tag('div',
+            echo html_writer::tag(
+                'div',
                 get_string('my_failed_admin_contact', 'local_btcrewards'),
-                ['class' => 'mt-3 small text-muted']);
+                ['class' => 'mt-3 small text-muted']
+            );
         } else if ($row->status === \local_btcrewards\payout_status::REQUEUED) {
-            echo html_writer::tag('div',
+            echo html_writer::tag(
+                'div',
                 '↩ ' . get_string('my_requeued_note', 'local_btcrewards'),
-                ['class' => 'mt-3 small text-muted']);
+                ['class' => 'mt-3 small text-muted']
+            );
         }
 
         // Show which rewards funded this payout.
         $details = $payoutdetails[(int) $row->id] ?? [];
         if ($details) {
-            echo html_writer::tag('h6',
+            echo html_writer::tag(
+                'h6',
                 get_string('my_payout_rewards', 'local_btcrewards'),
-                ['class' => 'mt-2 mb-1']);
+                ['class' => 'mt-2 mb-1']
+            );
             $dtable = new html_table();
             $dtable->attributes = ['class' => 'table table-sm mb-0'];
             $dtable->head = [
@@ -430,8 +496,8 @@ if (empty($queue)) {
             echo html_writer::table($dtable);
         }
 
-        echo html_writer::end_div(); // card-body
-        echo html_writer::end_div(); // card
+        echo html_writer::end_div(); // End of card-body.
+        echo html_writer::end_div(); // End of card.
     }
 }
 

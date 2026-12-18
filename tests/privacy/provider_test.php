@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 namespace local_btcrewards\privacy;
 
@@ -13,16 +21,19 @@ use core_privacy\local\request\approved_userlist;
 use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(provider::class)]
 /**
  * Privacy coverage for reward history and payouts.
  *
  * @package local_btcrewards
  * @copyright 2026 local_btcrewards contributors
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \local_btcrewards\privacy\provider
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(provider::class)]
 final class provider_test extends \core_privacy\tests\provider_testcase {
-    /** Discover points-only and payout-only users without including unrelated users. */
+    /**
+     * Discover points-only and payout-only users without including unrelated users.
+     */
     public function test_discover_personal_data(): void {
         global $DB;
         $this->resetAfterTest();
@@ -31,9 +42,9 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $emptyuser = $this->getDataGenerator()->create_user();
         $this->create_history($pointsuser->id);
         $this->create_history($payoutuser->id);
-        $DB->delete_records('btcrewards_payout_items');
-        $DB->delete_records('btcrewards_payout_queue', ['userid' => $pointsuser->id]);
-        $DB->delete_records('btcrewards_points', ['userid' => $payoutuser->id]);
+        $DB->delete_records('local_btcrewards_payout_items');
+        $DB->delete_records('local_btcrewards_payout_queue', ['userid' => $pointsuser->id]);
+        $DB->delete_records('local_btcrewards_points', ['userid' => $payoutuser->id]);
 
         foreach ([$pointsuser, $payoutuser] as $user) {
             $context = \context_user::instance($user->id);
@@ -48,7 +59,9 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $this->assertEmpty($userlist->get_userids());
     }
 
-    /** Export all records and their relationships only for approved user contexts. */
+    /**
+     * Export all records and their relationships only for approved user contexts.
+     */
     public function test_export_user_data(): void {
         $this->resetAfterTest();
         $user = $this->getDataGenerator()->create_user();
@@ -74,7 +87,9 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $this->assertFalse(writer::with_context(\context_user::instance($other->id))->has_any_data());
     }
 
-    /** Each deletion entry point honours approval and preserves other users' history. */
+    /**
+     * Each deletion entry point honours approval and preserves other users' history.
+     */
     public function test_delete_user_data(): void {
         global $DB;
         $this->resetAfterTest();
@@ -86,23 +101,23 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
             $context = \context_user::instance($user->id);
             if ($method === 'user') {
                 provider::delete_data_for_user(new approved_contextlist($user, 'local_btcrewards', []));
-                $this->assertTrue($DB->record_exists('btcrewards_points', ['id' => $pointsid]));
+                $this->assertTrue($DB->record_exists('local_btcrewards_points', ['id' => $pointsid]));
                 provider::delete_data_for_user(new approved_contextlist($user, 'local_btcrewards', [$context->id]));
             } else if ($method === 'users') {
                 provider::delete_data_for_users(new approved_userlist($context, 'local_btcrewards', [$other->id]));
-                $this->assertTrue($DB->record_exists('btcrewards_points', ['id' => $pointsid]));
+                $this->assertTrue($DB->record_exists('local_btcrewards_points', ['id' => $pointsid]));
                 provider::delete_data_for_users(new approved_userlist($context, 'local_btcrewards', [$user->id]));
             } else {
                 provider::delete_data_for_all_users_in_context(\context_system::instance());
-                $this->assertTrue($DB->record_exists('btcrewards_points', ['id' => $pointsid]));
+                $this->assertTrue($DB->record_exists('local_btcrewards_points', ['id' => $pointsid]));
                 provider::delete_data_for_all_users_in_context($context);
             }
-            $this->assertFalse($DB->record_exists('btcrewards_points', ['id' => $pointsid]));
-            $this->assertFalse($DB->record_exists('btcrewards_payout_queue', ['id' => $payoutid]));
-            $this->assertFalse($DB->record_exists('btcrewards_payout_items', ['pointsid' => $pointsid]));
-            $this->assertTrue($DB->record_exists('btcrewards_points', ['id' => $otherpointsid]));
-            $this->assertTrue($DB->record_exists('btcrewards_payout_queue', ['id' => $otherpayoutid]));
-            $this->assertTrue($DB->record_exists('btcrewards_payout_items', ['pointsid' => $otherpointsid]));
+            $this->assertFalse($DB->record_exists('local_btcrewards_points', ['id' => $pointsid]));
+            $this->assertFalse($DB->record_exists('local_btcrewards_payout_queue', ['id' => $payoutid]));
+            $this->assertFalse($DB->record_exists('local_btcrewards_payout_items', ['pointsid' => $pointsid]));
+            $this->assertTrue($DB->record_exists('local_btcrewards_points', ['id' => $otherpointsid]));
+            $this->assertTrue($DB->record_exists('local_btcrewards_payout_queue', ['id' => $otherpayoutid]));
+            $this->assertTrue($DB->record_exists('local_btcrewards_payout_items', ['pointsid' => $otherpointsid]));
         }
     }
 
@@ -113,17 +128,17 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
      */
     private function create_history(int $userid): array {
         global $DB;
-        $pointsid = $DB->insert_record('btcrewards_points', (object)[
+        $pointsid = $DB->insert_record('local_btcrewards_points', (object)[
             'userid' => $userid, 'courseid' => 0, 'points' => 500,
             'component' => 'legacy', 'itemid' => 1, 'timecreated' => 1700000000,
         ]);
-        $payoutid = $DB->insert_record('btcrewards_payout_queue', (object)[
+        $payoutid = $DB->insert_record('local_btcrewards_payout_queue', (object)[
             'userid' => $userid, 'usd_cents' => 500, 'btc_usd_rate' => 6000000, 'sats' => 8333,
             'destination' => 'student@example.com', 'dest_type' => 'ln_address', 'status' => 'failed',
             'txid' => 'transaction-reference', 'preimage' => 'payment-proof', 'attempts' => 2,
             'timecreated' => 1700000000, 'timemodified' => 1700000001, 'last_error' => 'Payment service error',
         ]);
-        $DB->insert_record('btcrewards_payout_items', (object)['payoutid' => $payoutid, 'pointsid' => $pointsid]);
+        $DB->insert_record('local_btcrewards_payout_items', (object)['payoutid' => $payoutid, 'pointsid' => $pointsid]);
         return [$pointsid, $payoutid];
     }
 }

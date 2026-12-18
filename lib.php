@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Public library callbacks for local_btcrewards.
@@ -13,8 +21,6 @@
  * @copyright  2026 local_btcrewards contributors
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-
-defined('MOODLE_INTERNAL') || die();
 
 /**
  * Read the "USD per point" admin setting and return it as integer cents.
@@ -71,7 +77,8 @@ function local_btcrewards_render_navbar_output(renderer_base $renderer) {
     $label = get_string('my_nav', 'local_btcrewards');
     $svg = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">'
     . '<circle cx="12" cy="12" r="8.25" stroke="currentColor" stroke-width="1.5"/>'
-    . '<text x="12" y="17" text-anchor="middle" font-family="Georgia, \'Times New Roman\', serif" font-weight="600" font-size="13" fill="currentColor">&#8383;</text>'
+    . '<text x="12" y="17" text-anchor="middle" font-family="Georgia, \'Times New Roman\', serif"'
+    . ' font-weight="600" font-size="13" fill="currentColor">&#8383;</text>'
     . '</svg>';
     return html_writer::link(
         $url,
@@ -89,6 +96,11 @@ function local_btcrewards_render_navbar_output(renderer_base $renderer) {
  * Build a link to the Moodle resource that earned a points row, if any.
  * Returns an HTML <a> string, or '' for components without a meaningful link
  * (e.g. 'course' — the per-course card header already names the course).
+ *
+ * @param string $component Source of the points row: 'grade_items', 'badge' or 'course'.
+ * @param int $itemid Id of the grade item or badge.
+ * @param int $courseid Course the points were earned in.
+ * @return string
  */
 function local_btcrewards_resource_link(string $component, int $itemid, int $courseid): string {
     global $CFG, $DB;
@@ -98,8 +110,13 @@ function local_btcrewards_resource_link(string $component, int $itemid, int $cou
         if (!$gi || $gi->itemtype !== 'mod') {
             return '';
         }
-        $cm = get_coursemodule_from_instance($gi->itemmodule, $gi->iteminstance,
-            $courseid, false, IGNORE_MISSING);
+        $cm = get_coursemodule_from_instance(
+            $gi->itemmodule,
+            $gi->iteminstance,
+            $courseid,
+            false,
+            IGNORE_MISSING
+        );
         if (!$cm) {
             return '';
         }
@@ -167,6 +184,9 @@ function local_btcrewards_ensure_profile_field(): int {
 /**
  * Read the user's saved Lightning address from the custom profile field.
  * Returns empty string if unset.
+ *
+ * @param int $userid The user id.
+ * @return string
  */
 function local_btcrewards_get_user_ln_address(int $userid): string {
     global $DB;
@@ -180,6 +200,10 @@ function local_btcrewards_get_user_ln_address(int $userid): string {
 
 /**
  * Save (or overwrite) the user's Lightning address in the custom profile field.
+ *
+ * @param int $userid The user id.
+ * @param string $address The Lightning address.
+ * @return void
  */
 function local_btcrewards_save_user_ln_address(int $userid, string $address): void {
     global $DB;
@@ -199,6 +223,14 @@ function local_btcrewards_save_user_ln_address(int $userid, string $address): vo
     ]);
 }
 
+/**
+ * Add the reward settings link to the course navigation, for site admins only.
+ *
+ * @param navigation_node $navigation The course navigation node.
+ * @param stdClass $course The course.
+ * @param context $context The course context.
+ * @return void
+ */
 function local_btcrewards_extend_navigation_course(navigation_node $navigation, stdClass $course, context $context) {
     if (!is_siteadmin()) {
         return;

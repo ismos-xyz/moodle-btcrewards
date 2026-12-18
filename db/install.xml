@@ -4,7 +4,7 @@
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
   <TABLES>
-    <TABLE NAME="btcrewards_points" COMMENT="Points awarded to users. Uses Moodle component+itemid pattern for dedup.">
+    <TABLE NAME="local_btcrewards_points" COMMENT="Points awarded to users. Uses Moodle component+itemid pattern for dedup.">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
@@ -24,7 +24,7 @@
         <INDEX NAME="ix_user_course" UNIQUE="false" FIELDS="userid, courseid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="btcrewards_payout_items" COMMENT="Junction linking each payout to the point rows it consumed. The unique index on pointsid enforces that any given point can only be linked to one queue row at a time — concurrent claim() calls hit this constraint and roll back, preventing double-pay.">
+    <TABLE NAME="local_btcrewards_payout_items" COMMENT="Junction linking each payout to the point rows it consumed. The unique index on pointsid enforces that any given point can only be linked to one queue row at a time — concurrent claim() calls hit this constraint and roll back, preventing double-pay.">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="payoutid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
@@ -32,15 +32,15 @@
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
-        <KEY NAME="fk_payoutid" TYPE="foreign" FIELDS="payoutid" REFTABLE="btcrewards_payout_queue" REFFIELDS="id"/>
-        <KEY NAME="fk_pointsid" TYPE="foreign" FIELDS="pointsid" REFTABLE="btcrewards_points" REFFIELDS="id"/>
+        <KEY NAME="fk_payoutid" TYPE="foreign" FIELDS="payoutid" REFTABLE="local_btcrewards_payout_queue" REFFIELDS="id"/>
+        <KEY NAME="fk_pointsid" TYPE="foreign" FIELDS="pointsid" REFTABLE="local_btcrewards_points" REFFIELDS="id"/>
       </KEYS>
       <INDEXES>
         <INDEX NAME="uix_payout_points" UNIQUE="true" FIELDS="payoutid, pointsid"/>
         <INDEX NAME="uix_pointsid" UNIQUE="true" FIELDS="pointsid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="btcrewards_course_config" COMMENT="Per-course enable flag, course-completion reward, and claim mode. Absence of a row means rewards are disabled for that course.">
+    <TABLE NAME="local_btcrewards_course_config" COMMENT="Per-course enable flag, course-completion reward, and claim mode. Absence of a row means rewards are disabled for that course.">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
@@ -55,7 +55,7 @@
         <KEY NAME="fk_courseid" TYPE="foreign" FIELDS="courseid" REFTABLE="course" REFFIELDS="id"/>
       </KEYS>
     </TABLE>
-    <TABLE NAME="btcrewards_quiz_config" COMMENT="Per-quiz reward opt-in. A row here means passing this grade-item mints points; absence means no reward.">
+    <TABLE NAME="local_btcrewards_quiz_config" COMMENT="Per-quiz reward opt-in. A row here means passing this grade-item mints points; absence means no reward.">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="gradeitemid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
@@ -67,7 +67,7 @@
         <KEY NAME="uk_gradeitemid" TYPE="unique" FIELDS="gradeitemid"/>
       </KEYS>
     </TABLE>
-    <TABLE NAME="btcrewards_badge_config" COMMENT="Per-badge reward opt-in. A row here means earning this badge mints points; absence means no reward.">
+    <TABLE NAME="local_btcrewards_badge_config" COMMENT="Per-badge reward opt-in. A row here means earning this badge mints points; absence means no reward.">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="badgeid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
@@ -79,7 +79,7 @@
         <KEY NAME="uk_badgeid" TYPE="unique" FIELDS="badgeid"/>
       </KEYS>
     </TABLE>
-    <TABLE NAME="btcrewards_payout_queue" COMMENT="Queue of pending and processed payouts. Points are denominated in USD cents; sats are computed at claim time using the locked BTC/USD rate. txid is the correlation key for webhook events.">
+    <TABLE NAME="local_btcrewards_payout_queue" COMMENT="Queue of pending and processed payouts. Points are denominated in USD cents; sats are computed at claim time using the locked BTC/USD rate. txid is the correlation key for webhook events.">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>

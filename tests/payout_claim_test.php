@@ -19,15 +19,17 @@ namespace local_btcrewards;
 use local_btcrewards\points_source\native;
 use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(payout_engine::class)]
+#[CoversClass(native::class)]
 /**
  * Tests for claiming points while other requests claim or award at the same time.
  *
  * @package    local_btcrewards
  * @copyright  2026 local_btcrewards contributors
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \local_btcrewards\payout_engine
+ * @covers     \local_btcrewards\points_source\native
  */
-#[CoversClass(payout_engine::class)]
-#[CoversClass(native::class)]
 final class payout_claim_test extends \advanced_testcase {
     /** @var string */
     private const ADDRESS = 'student@pay.ismos.xyz';
@@ -55,7 +57,7 @@ final class payout_claim_test extends \advanced_testcase {
     private function award(int $points, int $itemid): int {
         global $DB;
         $this->assertTrue((new payout_engine())->award_points($this->user->id, 1, $points, 'test', $itemid));
-        return (int) $DB->get_field('btcrewards_points', 'id', ['userid' => $this->user->id, 'itemid' => $itemid]);
+        return (int) $DB->get_field('local_btcrewards_points', 'id', ['userid' => $this->user->id, 'itemid' => $itemid]);
     }
 
     /**
@@ -66,6 +68,11 @@ final class payout_claim_test extends \advanced_testcase {
      */
     private function claim(?native $source = null): int {
         $client = new class extends payment_client {
+            /**
+             * Return a fixed BTC/USD rate.
+             *
+             * @return int
+             */
             public function fetch_rate(): int {
                 return 6000000;
             }
@@ -82,6 +89,8 @@ final class payout_claim_test extends \advanced_testcase {
     private function source_then(\Closure $after): native {
         return new class ($after) extends native {
             /**
+             * Store the callback to run after the first read.
+             *
              * @param \Closure|null $after
              */
             public function __construct(
@@ -90,6 +99,12 @@ final class payout_claim_test extends \advanced_testcase {
             ) {
             }
 
+            /**
+             * Read the unclaimed rows, then run the callback once.
+             *
+             * @param int $userid
+             * @return int[]
+             */
             public function get_unclaimed_rows(int $userid): array {
                 $rows = parent::get_unclaimed_rows($userid);
                 [$after, $this->after] = [$this->after, null];
@@ -106,10 +121,12 @@ final class payout_claim_test extends \advanced_testcase {
      */
     private function assert_payouts_match_points(): void {
         global $DB;
-        foreach ($DB->get_records('btcrewards_payout_queue') as $payout) {
+        foreach ($DB->get_records('local_btcrewards_payout_queue') as $payout) {
             $points = $DB->get_field_sql(
-                'SELECT COALESCE(SUM(p.points), 0) FROM {btcrewards_points} p
-                   JOIN {btcrewards_payout_items} pi ON pi.pointsid = p.id WHERE pi.payoutid = ?', [$payout->id]);
+                'SELECT COALESCE(SUM(p.points), 0) FROM {local_btcrewards_points} p
+                   JOIN {local_btcrewards_payout_items} pi ON pi.pointsid = p.id WHERE pi.payoutid = ?',
+                [$payout->id]
+            );
             $this->assertEquals($points, $payout->usd_cents);
         }
     }
@@ -119,11 +136,11 @@ final class payout_claim_test extends \advanced_testcase {
         $this->award(100, 1);
         $this->award(50, 2);
 
-        $payout = $DB->get_record('btcrewards_payout_queue', ['id' => $this->claim()]);
+        $payout = $DB->get_record('local_btcrewards_payout_queue', ['id' => $this->claim()]);
 
         $this->assertEquals(150, $payout->usd_cents);
         $this->assertEquals(2500, $payout->sats);
-        $this->assertSame(2, $DB->count_records('btcrewards_payout_items', ['payoutid' => $payout->id]));
+        $this->assertSame(2, $DB->count_records('local_btcrewards_payout_items', ['payoutid' => $payout->id]));
         $this->assertSame(0, (new native())->get_unclaimed_points($this->user->id));
     }
 
@@ -133,7 +150,7 @@ final class payout_claim_test extends \advanced_testcase {
 
         $id = $this->claim($this->source_then(fn() => $this->award(1, 2)));
 
-        $this->assertEquals(100, $DB->get_field('btcrewards_payout_queue', 'usd_cents', ['id' => $id]));
+        $this->assertEquals(100, $DB->get_field('local_btcrewards_payout_queue', 'usd_cents', ['id' => $id]));
         $this->assertSame(1, (new native())->get_unclaimed_points($this->user->id));
         $this->assert_payouts_match_points();
     }
@@ -155,7 +172,7 @@ final class payout_claim_test extends \advanced_testcase {
         }));
 
         $this->assertSame('claim_concurrent', $error);
-        $this->assertSame(1, $DB->count_records('btcrewards_payout_queue'));
+        $this->assertSame(1, $DB->count_records('local_btcrewards_payout_queue'));
         $this->assert_payouts_match_points();
     }
 
@@ -165,7 +182,7 @@ final class payout_claim_test extends \advanced_testcase {
 
         try {
             $this->claim($this->source_then(function () use ($DB, $pointsid) {
-                $DB->insert_record('btcrewards_payout_items', (object) ['payoutid' => 999, 'pointsid' => $pointsid]);
+                $DB->insert_record('local_btcrewards_payout_items', (object) ['payoutid' => 999, 'pointsid' => $pointsid]);
                 $this->award(1, 2);
             }));
             $this->fail('Points linked to another payout must not be claimed.');
@@ -173,7 +190,7 @@ final class payout_claim_test extends \advanced_testcase {
             $this->assertSame('claim_concurrent', $e->errorcode);
         }
 
-        $this->assertSame(0, $DB->count_records('btcrewards_payout_queue'));
+        $this->assertSame(0, $DB->count_records('local_btcrewards_payout_queue'));
     }
 
     public function test_a_refused_claim_frees_the_lock(): void {
